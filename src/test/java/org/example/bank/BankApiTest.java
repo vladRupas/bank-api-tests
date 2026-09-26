@@ -1,7 +1,6 @@
 package org.example.bank;
 
 import com.github.tomakehurst.wiremock.WireMockServer;
-import com.github.tomakehurst.wiremock.core.WireMockConfiguration;
 import io.restassured.RestAssured;
 import io.restassured.http.ContentType;
 import org.aeonbits.owner.ConfigFactory;
@@ -13,20 +12,26 @@ import java.util.List;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.*;
 import static io.restassured.RestAssured.given;
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 public class BankApiTest {
 
     private static WireMockServer wireMockServer;
     private static ProjectConfig config;
 
+
     @BeforeAll
     public static void globalSetup() {
         config = ConfigFactory.create(ProjectConfig.class);
 
         if (config.isMockEnv()) {
-            // ПУНКТ ИЗ ЧЕК-ЛИСТА: Включаем динамический случайный порт вместо жесткого 8080!
-            wireMockServer = new WireMockServer(WireMockConfiguration.wireMockConfig().dynamicPort());
+            // ОФИЦИАЛЬНЫЙ СТАНДАРТ WIREMOCK 3.x:
+            // Оставляем динамический порт И включаем глобальные шаблоны ответов
+            wireMockServer = new WireMockServer(com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMockConfig()
+                    .dynamicPort()
+                    .globalTemplating(true)
+            );
             wireMockServer.start();
         }
     }
@@ -167,4 +172,42 @@ public class BankApiTest {
                 .then()
                 .statusCode(500); // Проверяем, что тест корректно обрабатывает падение бэкенда!
     }
+
+    @Test
+    @DisplayName("Продвинутый кейс: Динамический ответ мока (Response Templating)")
+    public void testGetProjectsListWithDynamicPartner() {
+        // Настраиваем WireMock. Обратите внимание на .withTransformers("response-template")
+        wireMockServer.stubFor(get(urlPathEqualTo("/api/subparticipation/projects"))
+                .willReturn(aResponse()
+                        .withStatus(200)
+                        .withHeader("Content-Type", "application/json")
+                        // Используем Handlebars-синтаксис {{request.query.partner}}
+                        // WireMock сам подставит туда значение из URL!
+                        .withBody("""
+                                {
+                                  "projects": [],
+                                  "description": "Лог для партнера: {{request.query.partner}}"
+                                }""")
+                        .withTransformers("response-template")));
+
+        // Отправляем запрос RestAssured с уникальным ID партнера
+        io.restassured.response.Response response = given()
+                .contentType(ContentType.JSON)
+                .queryParam("partner", "bank-partner-unique-777")
+                .when()
+                .get("/api/subparticipation/projects")
+                .then()
+                .statusCode(200)
+                .extract()
+                .response();
+
+        // Достаем из пришедшего JSON поле description
+        String actualDescription = response.jsonPath().getString("description");
+
+        // ПРОВЕРКА: Проверяем, что WireMock действительно подставил в JSON наш ID из запроса!
+        assertEquals("Лог для партнера: bank-partner-unique-777", actualDescription,
+                "Динамическая подстановка параметров в WireMock не сработала!");
+
+    }
+
 }
