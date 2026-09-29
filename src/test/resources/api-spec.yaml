@@ -1,1220 +1,1659 @@
 openapi: 3.0.3
 info:
-  title: Платформа субучастия — Мой ВЭБ.РФ
-  description: Интеграционные взаимодействия системы Мой ВЭБ.РФ со смежными ИС по ЧТЗ
+  title: API Платформы субучастия для frontend
   version: 1.0.0
-servers:
-  - url: http://localhost:8080  # Или URL вашего тестового стенда
-    description: Локальный сервер разработки
+  description: Контракт взаимодействия frontend-приложения с backend Платформы субучастия.
+tags:
+  - name: Subparticipation
+    description: Операции Платформы субучастия
 paths:
-
-  # =========================================================================
-  # 7.2.3.1 Получение контекста Платформы и стартового сценария (FE -> BE)
-  # =========================================================================
   /api/subparticipation/access-context:
     get:
+      tags:
+        - Subparticipation
+      operationId: getSubparticipationAccessContext
       summary: Получение контекста Платформы и стартового сценария
-      description: Метод используется FE для получения стартового сценария, рассчитанного BE после перехода Пользователя в раздел «Платформа субучастия».
+      description: >-
+        Возвращает рассчитанный backend стартовый сценарий для текущего пользователя и выбранной
+        организации. Для сценария PREREQUISITES_REQUIRED также возвращает актуальные статусы
+        обязательных предусловий.
       parameters:
         - name: partner
           in: query
           required: true
-          description: Идентификатор организации, от имени которой Пользователь работает в текущем сеансе
+          description: Идентификатор организации, от имени которой пользователь работает в текущем сеансе.
           schema:
             type: string
+          example: "12345"
       responses:
         '200':
-          description: Запрос успешно обработан
+          description: Контекст Платформы и стартовый сценарий успешно получены.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/AccessContextResponse'
+              examples:
+                prerequisitesRequired:
+                  summary: Необходимо выполнить предусловия
+                  value:
+                    scenario: PREREQUISITES_REQUIRED
+                    prerequisites:
+                      - code: CONFIDENTIALITY
+                        status: COMPLETED
+                      - code: FPF
+                        status: REQUEST_SENT
+                      - code: KYC
+                        status: NOT_COMPLETED
+                applicationRegistry:
+                  summary: Доступен реестр заявлений
+                  value:
+                    scenario: APPLICATION_REGISTRY
+                workspace:
+                  summary: Доступен рабочий контур
+                  value:
+                    scenario: WORKSPACE
         '400':
-          $ref: '#/components/responses/400BadRequest'
+          description: Запрос не соответствует установленному контракту.
         '401':
-          $ref: '#/components/responses/401Unauthorized'
+          description: Не удалось подтвердить авторизацию пользователя.
         '403':
-          $ref: '#/components/responses/403Forbidden'
+          description: Авторизованный пользователь не вправе получить контекст Платформы для указанной организации.
         '404':
-          $ref: '#/components/responses/404NotFound'
+          description: Запрашиваемая организация не найдена.
         '500':
-          $ref: '#/components/responses/500InternalServerError'
+          description: При обработке запроса произошла непредвиденная внутренняя ошибка.
         '503':
-          $ref: '#/components/responses/503ServiceUnavailable'
+          description: ИШД временно не может обработать запрос.
 
-  # =========================================================================
-  # 7.2.3.2 Получение сведений о выбранной организации (BE -> ИШД)
-  # =========================================================================
-  /subparticipation/workspace-access:
-    get:
-      summary: Получение сведения о выбранной организации (BE -> ИШД)
-      description: Метод используется BE системы «Мой ВЭБ.РФ» для получения сведений от ИШД, необходимых для определения стартового сценария Главного пользователя.
-      parameters:
-        - name: partner
-          in: query
-          required: true
-          description: Идентификатор организации, от имени которой Пользователь работает в текущем сеансе
-          schema:
-            type: string
-      responses:
-        '200':
-          description: Запрос успешно обработан, возвращены сведения о Платформе субучастия и статусы предусловий
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/PartnerSubparticipationResponse'
-        '400':
-          $ref: '#/components/responses/400BadRequest'
-        '401':
-          $ref: '#/components/responses/401Unauthorized'
-        '403':
-          $ref: '#/components/responses/403Forbidden'
-        '404':
-          $ref: '#/components/responses/404NotFound'
-        '500':
-          $ref: '#/components/responses/500InternalServerError'
-        '503':
-          $ref: '#/components/responses/503ServiceUnavailable'
-
-  # =========================================================================
-  # 7.2.3.3 Получение реестра заявлений (FE -> BE) [С методами GET и POST]
-  # =========================================================================
-  /api/subparticipation/connection-applications:
-    get:
-      summary: Получение реестра заявлений (FE -> BE)
-      description: Метод используется FE для получения полного списка заявлений выбранной организации и признака доступности создания нового заявления.
-      parameters:
-        - name: partner
-          in: query
-          required: true
-          description: Идентификатор организации, для которой запрашивается реестр заявлений
-          schema:
-            type: string
-      responses:
-        '200':
-          description: Реестр заявлений успешно получен
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ConnectionApplicationsResponse'
-        '400':
-          $ref: '#/components/responses/400BadRequest'
-        '401':
-          $ref: '#/components/responses/401Unauthorized'
-        '403':
-          $ref: '#/components/responses/403Forbidden'
-        '404':
-          $ref: '#/components/responses/404NotFound'
-        '500':
-          $ref: '#/components/responses/500InternalServerError'
-        '503':
-          $ref: '#/components/responses/503ServiceUnavailable'
-
-    post:
-      summary: Создание нового заявления (FE -> BE)
-      description: Метод используется для создания нового заявления на подключение к Платформе и его сохранения в статусе DRAFT. Пользовательские файлы в запросе не передаются.
-      parameters:
-        - name: partner
-          in: query
-          required: true
-          description: Идентификатор организации, от имени которой создаётся заявление
-          schema:
-            type: string
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/ApplicationSaveRequest'
-      responses:
-        '200':
-          description: Запрос успешно обработан. Заявление создано в статусе DRAFT.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ApplicationCreateResponse'
-        '400':
-          $ref: '#/components/responses/400BadRequest'
-        '401':
-          $ref: '#/components/responses/401Unauthorized'
-        '403':
-          $ref: '#/components/responses/403Forbidden'
-        '404':
-          $ref: '#/components/responses/404NotFound'
-        '500':
-          $ref: '#/components/responses/500InternalServerError'
-        '503':
-          $ref: '#/components/responses/503ServiceUnavailable'
-
-  # =========================================================================
-  # 7.2.3.4 Реестр заявлений из внутреннего контура (BE -> ИШД) [GET и POST]
-  # =========================================================================
-  /subparticipation/connection-applications:
-    get:
-      summary: Получение реестра заявлений из внутреннего контура (BE -> ИШД)
-      description: Метод используется для получения из GreenData через ИШД заявлений на подключение к Платформе, созданных от имени выбранной организации. Фильтрация и сортировка выполняются на стороне ИШД.
-      parameters:
-        - name: partner
-          in: query
-          required: true
-          description: Идентификатор организации, для которой запрашивается реестр заявлений
-          schema:
-            type: string
-        - name: tab
-          in: query
-          required: true
-          description: Выбранная вкладка реестра. Допустимые значения ACTIVE, COMPLETED, DRAFTS
-          schema:
-            type: string
-            enum:
-              - ACTIVE
-              - COMPLETED
-              - DRAFTS
-        - name: status
-          in: query
-          required: false
-          description: Статус заявления, по которому выполняется фильтрация
-          schema:
-            type: string
-        - name: date
-          in: query
-          required: false
-          description: Дата создания заявления в формате ДД.ММ.ГГГГ, по которой выполняется фильтрация
-          schema:
-            type: string
-        - name: sortField
-          in: query
-          required: false
-          description: Поле сортировки. Значение по умолчанию - date
-          schema:
-            type: string
-            enum:
-              - date
-              - status
-            default: date
-        - name: sortDirection
-          in: query
-          required: false
-          description: Направление сортировки. Значение по умолчанию - DESC
-          schema:
-            type: string
-            enum:
-              - ASC
-              - DESC
-            default: DESC
-      responses:
-        '200':
-          description: Реестр заявлений успешно получен
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/IshdConnectionApplicationsResponse'
-        '400':
-          $ref: '#/components/responses/400BadRequest'
-        '401':
-          $ref: '#/components/responses/401Unauthorized'
-        '403':
-          $ref: '#/components/responses/403Forbidden'
-        '404':
-          $ref: '#/components/responses/404NotFound'
-        '500':
-          $ref: '#/components/responses/500InternalServerError'
-        '503':
-          $ref: '#/components/responses/503ServiceUnavailable'
-
-    post:
-      summary: Передача запроса на создание заявления во внутренний контур (BE -> ИШД)
-      description: Метод используется для передачи во внутренний контур ВЭБ.РФ данных нового заявления.
-      parameters:
-        - name: partner
-          in: query
-          required: true
-          description: Идентификатор организации, от имени которой создаётся заявление
-          schema:
-            type: string
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/ApplicationSaveRequest'
-      responses:
-        '200':
-          description: Заявление успешно создано в статусе DRAFT во внутреннем контуре
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ApplicationCreateResponse'
-        '400':
-          $ref: '#/components/responses/400BadRequest'
-        '404':
-          $ref: '#/components/responses/404NotFound'
-        '500':
-          $ref: '#/components/responses/500InternalServerError'
-
-  # =========================================================================
-  # 7.2.3.5 Направление запроса на выполнение предусловий (FE -> BE)
-  # =========================================================================
-  /api/subparticipation/prerequisite-requests:
-    post:
-      summary: Направление запроса на выполнение предусловий (FE -> BE)
-      description: Метод используется FE для направления Главным пользователем запроса на выполнение обязательных предусловий (в статусе NOT_COMPLETED).
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/PrerequisiteRequest'
-      responses:
-        '200':
-          description: Запрос успешно обработан. Возвращены актуальные статусы всех предусловий.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/PrerequisiteRequestResponse'
-        '400':
-          $ref: '#/components/responses/400BadRequest'
-        '401':
-          $ref: '#/components/responses/401Unauthorized'
-        '403':
-          $ref: '#/components/responses/403Forbidden'
-        '404':
-          $ref: '#/components/responses/404NotFound'
-        '409':
-          $ref: '#/components/responses/409Conflict'
-        '500':
-          $ref: '#/components/responses/500InternalServerError'
-        '503':
-          $ref: '#/components/responses/503ServiceUnavailable'
-
-  # =========================================================================
-  # 7.2.3.6 Передача запроса во внутренний контур ВЭБ.РФ (BE -> ИШД)
-  # =========================================================================
-  /subparticipation/prerequisite-requests:
-    post:
-      summary: Передача запроса во внутренний контур ВЭБ.РФ (BE -> ИШД)
-      description: Передача BE принятого запроса на выполнение обязательных предусловий через ИШД во внутренний контур.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/PrerequisiteRequest'
-      responses:
-        '200':
-          description: Запрос успешно обработан во внутреннем контуре
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/PrerequisiteRequestResponse'
-        '400':
-          $ref: '#/components/responses/400BadRequest'
-        '401':
-          $ref: '#/components/responses/401Unauthorized'
-        '403':
-          $ref: '#/components/responses/403Forbidden'
-        '404':
-          $ref: '#/components/responses/404NotFound'
-        '409':
-          $ref: '#/components/responses/409Conflict'
-        '500':
-          $ref: '#/components/responses/500InternalServerError'
-        '503':
-          $ref: '#/components/responses/503ServiceUnavailable'
-
-  # =========================================================================
-  # 7.3.2.1.1 Получение динамических данных для формы заявления (FE -> BE)
-  # =========================================================================
   /api/subparticipation/connection-applications/form-data:
     get:
-      summary: Получение динамических данных для формы заявления (FE -> BE)
-      description: Метод используется FE для получения динамических данных, необходимых для отображения формы нового заявления на подключение к Платформе.
+      tags:
+        - Subparticipation
+      operationId: getConnectionApplicationFormData
+      summary: Получение данных для заполнения формы заявления
+      description: >-
+        Возвращает динамические данные для формы нового заявления на подключение к Платформе:
+        сведения о заявителе и инициаторе, доступных для подключения сотрудниках и отображаемых
+        в форме файлах. Текущий пользователь определяется backend из авторизационного контекста.
       parameters:
         - name: partner
           in: query
           required: true
-          description: Идентификатор организации, от имени которой Пользователь работает в текущем сеансе
+          description: Идентификатор организации, от имени которой пользователь работает в текущем сеансе.
           schema:
             type: string
+          example: "12345"
       responses:
         '200':
-          description: Данные для заполнения формы получены
+          description: Данные для заполнения формы успешно получены.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ApplicationFormDataResponse'
+              example:
+                applicantName: "АО Банк"
+                applicantInn: "7700000000"
+                initiatorFullName: "Иванов Иван Иванович"
+                applicationDate: 02.09.2026
+                copy: "ВЭБ.РФ"
+                availableUsers:
+                  - id: user-123
+                    role: EMPLOYEE
+                    fullName: "Петров Пётр Петрович"
+                    position: "Главный специалист"
+                    phone: "+7 900 000-00-00"
+                    email: user@example.com
+                    isInitiator: true
+                fileTypes:
+                  - id: file-123
+                    code: PROCEDURE_TERMS
+                    name: "Условия порядка.pdf"
+                    typeId: document-type-123
         '400':
-          $ref: '#/components/responses/400BadRequest'
+          description: Переданы некорректные параметры запроса.
         '401':
-          $ref: '#/components/responses/401Unauthorized'
+          description: Не удалось подтвердить авторизацию пользователя.
         '403':
-          $ref: '#/components/responses/403Forbidden'
+          description: Недостаточно прав для создания заявления от имени выбранной организации.
         '404':
-          $ref: '#/components/responses/404NotFound'
+          description: Выбранная организация не найдена.
         '500':
-          $ref: '#/components/responses/500InternalServerError'
+          description: При обработке запроса произошла внутренняя ошибка системы.
         '502':
-          description: Не удалось получить данные из внутреннего контура ВЭБ.РФ
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
+          description: Не удалось получить данные из внутреннего контура ВЭБ.РФ.
 
-  # =========================================================================
-  # 7.3.2.1.2 Получение пользователей без доступа к Платформе (BE -> ИШД)
-  # =========================================================================
-  /subparticipation/connection-eligible-users:
+  /api/subparticipation/connection-applications:
     get:
-      summary: Получение пользователей без доступа к Платформе (BE -> ИШД)
-      description: Метод используется BE для получения пользователей выбранной организации, которым не предоставлен доступ к рабочему контуру Платформы.
+      tags:
+        - Subparticipation
+      operationId: getConnectionApplications
+      summary: Получение реестра заявлений
+      description: >-
+        Возвращает полный список заявлений выбранной организации и признак доступности создания
+        нового заявления. Фильтрацию, поиск, сортировку, пагинацию, распределение по вкладкам и
+        подсчёт записей выполняет FE.
       parameters:
         - name: partner
           in: query
           required: true
-          description: Идентификатор организации, от имени которой Пользователь работает в текущем сеансе
+          description: Идентификатор организации, для которой запрашивается реестр заявлений.
           schema:
             type: string
+          example: "12345"
       responses:
         '200':
-          description: Данные получены успешно
+          description: Реестр заявлений успешно получен.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/EligibleUsersResponse'
+                $ref: '#/components/schemas/ConnectionApplicationsResponse'
+              example:
+                canCreateApplication: false
+                applications:
+                  - id: application-123
+                    number: "1234"
+                    date: 31.08.2026
+                    status: IN_REVIEW
         '400':
-          $ref: '#/components/responses/400BadRequest'
+          description: Параметр partner отсутствует или передан в некорректном формате.
+        '401':
+          description: Не удалось подтвердить авторизацию пользователя.
+        '403':
+          description: Пользователь не вправе просматривать заявления выбранной организации.
         '404':
-          $ref: '#/components/responses/404NotFound'
+          description: Организация с указанным идентификатором не найдена.
         '500':
-          $ref: '#/components/responses/500InternalServerError'
+          description: При обработке запроса произошла непредвиденная внутренняя ошибка.
         '503':
-          $ref: '#/components/responses/503ServiceUnavailable'
+          description: Операция временно не может быть выполнена.
 
-  # ============================================================================
-  # 7.3.3.1.3 & 7.3.4.1.1 Работа с карточкой заявления на подключение (FE -> BE)
-  # ============================================================================
-  /api/subparticipation/connection-applications/{applicationId}:
-    put:
-      summary: Сохранение изменений существующего черновика (FE -> BE)
-      description: Метод используется для сохранения изменений ранее созданного заявления, находящегося в статусе DRAFT.
+    post:
+      tags:
+        - Subparticipation
+      operationId: createConnectionApplication
+      summary: Создание заявления на подключение к Платформе
+      description: >-
+        Создаёт новое заявление и сохраняет его в статусе DRAFT, если FE ещё не получил
+        applicationId. Метод вызывается при сохранении черновика, переходе с первого шага или
+        перед первой загрузкой пользовательского файла. Файлы в этом запросе не передаются.
       parameters:
-        - name: applicationId
-          in: path
+        - name: partner
+          in: query
           required: true
-          description: Идентификатор сохраняемого заявления
+          description: Идентификатор организации, от имени которой создаётся заявление.
           schema:
             type: string
+          example: "12345"
       requestBody:
         required: true
+        description: Данные первого шага создаваемого заявления; пользовательские файлы не передаются.
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ApplicationSaveRequest'
+              $ref: '#/components/schemas/ConnectionApplicationDraftRequest'
+            example:
+              userIds:
+                - user-123
+              confirmations:
+                rulesAccepted: true
+                bankRequirementsMet: true
+                hasFpfAgreement: true
+                hasConfidentialityAgreement: true
+                identificationCompleted: true
+                personalDataRequirementsMet: true
       responses:
         '200':
-          description: Изменения заявления успешно сохранены (тело ответа отсутствует)
-        '400':
-          $ref: '#/components/responses/400BadRequest'
-        '401':
-          $ref: '#/components/responses/401Unauthorized'
-        '403':
-          $ref: '#/components/responses/403Forbidden'
-        '404':
-          $ref: '#/components/responses/404NotFound'
-        '409':
-          $ref: '#/components/responses/409Conflict'
-        '500':
-          $ref: '#/components/responses/500InternalServerError'
-        '503':
-          $ref: '#/components/responses/503ServiceUnavailable'
-    get:
-      summary: Получение ранее созданного заявления (FE -> BE)
-      description: Метод используется для получения данных ранее созданного заявления при его выборе в реестре, открытии по прямой ссылке или обновлении страницы. FE использует статус и документы для определения сценария отображения карточки.
-      parameters:
-        - name: applicationId
-          in: path
-          required: true
-          description: Уникальный идентификатор заявления
-          schema:
-            type: string
-      responses:
-        '200':
-          description: Данные карточки заявления и состав документов успешно получены
+          description: Заявление создано в статусе DRAFT; возвращён его уникальный идентификатор.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ApplicationDetailsFeResponse'
+                $ref: '#/components/schemas/CreateConnectionApplicationResponse'
+              example:
+                applicationId: application-123
         '400':
-          $ref: '#/components/responses/400BadRequest'
+          description: >-
+            Запрос не соответствует контракту, отсутствует обязательный параметр или тело содержит
+            некорректные данные.
         '401':
-          $ref: '#/components/responses/401Unauthorized'
+          description: Не удалось подтвердить авторизацию пользователя.
         '403':
-          $ref: '#/components/responses/403Forbidden'
+          description: Пользователь не вправе создавать заявление от имени выбранной организации.
         '404':
-          $ref: '#/components/responses/404NotFound'
+          description: Запрашиваемая организация или один из выбранных пользователей не найдены.
         '500':
-          $ref: '#/components/responses/500InternalServerError'
+          description: При обработке запроса произошла непредвиденная внутренняя ошибка.
         '503':
-          $ref: '#/components/responses/503ServiceUnavailable'
+          description: Операция создания заявления временно не может быть выполнена.
 
-  # ===========================================================================
-  # 7.3.3.1.4 & 7.3.4.1.2 Межсистемная работа с карточкой заявления (BE -> ИШД)
-  # ===========================================================================
-  /subparticipation/connection-applications/{applicationId}:
-    put:
-      summary: Передача изменений заявления во внутренний контур (BE -> ИШД)
-      description: Метод используется BE для передачи через ИШД изменений данных ранее созданного заявления во внутренний контур ВЭБ.РФ.
+  /api/subparticipation/connection-applications/{partnerId}/{applicationId}:
+    get:
+      tags:
+        - Subparticipation
+      operationId: getConnectionApplication
+      summary: Получение ранее созданного заявления
+      description: >-
+        Возвращает данные ранее созданного заявления и актуальный состав его документов при выборе
+        заявления в реестре, открытии по прямой ссылке или обновлении страницы. Данные заявления
+        backend получает через ИШД, а документы и сведения о подписях — отдельными существующими
+        методами; содержимое файлов в ответ не включается.
       parameters:
+        - name: partnerId
+          in: path
+          required: true
+          description: Идентификатор организации, от имени которой пользователь направляет запрос.
+          schema:
+            type: string
+          example: partnerId-123
         - name: applicationId
           in: path
           required: true
-          description: Идентификатор сохраняемого заявления
+          description: Уникальный идентификатор заявления.
           schema:
             type: string
+          example: application-123
+      responses:
+        '200':
+          description: Данные заявления и актуальный состав его документов успешно получены.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConnectionApplicationDetailsResponse'
+              examples:
+                draftWithoutDocuments:
+                  summary: Черновик, сохранённый на первом шаге без файлов
+                  value:
+                    applicationId: application-123
+                    number: "1234"
+                    date: 02.09.2026
+                    status: DRAFT
+                    applicationData:
+                      userIds:
+                        - user-123
+                      confirmations:
+                        rulesAccepted: true
+                        bankRequirementsMet: true
+                        hasFpfAgreement: true
+                        hasConfidentialityAgreement: true
+                        identificationCompleted: true
+                        personalDataRequirementsMet: true
+                    documents: []
+                draftWithSystemDocuments:
+                  summary: Черновик со сформированными системными файлами заявления
+                  value:
+                    applicationId: application-123
+                    number: "1234"
+                    date: 02.09.2026
+                    status: DRAFT
+                    applicationData:
+                      userIds:
+                        - user-123
+                      confirmations:
+                        rulesAccepted: true
+                        bankRequirementsMet: true
+                        hasFpfAgreement: true
+                        hasConfidentialityAgreement: true
+                        identificationCompleted: true
+                        personalDataRequirementsMet: true
+                    documents:
+                      - id: document-xml
+                        name: application.xml
+                        type: Заявление
+                        format: XML
+                        status: SIGNED
+                      - id: document-pdf
+                        name: application.pdf
+                        type: Заявление
+                        format: PDF
+                        status: SIGNED
+                submitted:
+                  summary: Ранее направленное заявление
+                  value:
+                    applicationId: application-123
+                    number: "1234"
+                    date: 02.09.2026
+                    status: SUBMITTED
+                    applicationData:
+                      userIds:
+                        - user-123
+                    documents:
+                      - id: document-xml
+                        name: application.xml
+                        type: Заявление
+                        format: XML
+                        status: SIGNED
+                      - id: document-pdf
+                        name: application.pdf
+                        type: Заявление
+                        format: PDF
+                        status: SIGNED
+
+    put:
+      tags:
+        - Subparticipation
+      operationId: updateConnectionApplication
+      summary: Сохранение изменений существующего черновика
+      description: >-
+        Сохраняет изменения ранее созданного заявления, если applicationId уже получен. Метод не
+        создаёт новое заявление и не изменяет статус DRAFT. Пользовательские файлы передаются
+        отдельным существующим механизмом.
+      parameters:
+        - name: partnerId
+          in: path
+          required: true
+          description: Идентификатор организации, от имени которой пользователь направляет запрос.
+          schema:
+            type: string
+          example: partnerId-123
+        - name: applicationId
+          in: path
+          required: true
+          description: Идентификатор сохраняемого заявления.
+          schema:
+            type: string
+          example: application-123
       requestBody:
         required: true
+        description: >-
+          Изменённые данные первого шага черновика. Все признаки подтверждения передаются, но при
+          сохранении черновика могут иметь значение false.
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ApplicationSaveRequest'
+              $ref: '#/components/schemas/ConnectionApplicationDraftRequest'
+            example:
+              userIds:
+                - user-123
+              confirmations:
+                rulesAccepted: true
+                bankRequirementsMet: true
+                hasFpfAgreement: true
+                hasConfidentialityAgreement: true
+                identificationCompleted: true
+                personalDataRequirementsMet: true
       responses:
         '200':
-          description: Изменения заявления успешно сохранены во внутреннем контуре
+          description: Изменения заявления успешно сохранены; тело ответа отсутствует.
         '400':
-          $ref: '#/components/responses/400BadRequest'
+          description: Запрос не соответствует установленному контракту.
         '401':
-          $ref: '#/components/responses/401Unauthorized'
+          description: Не удалось подтвердить авторизацию пользователя.
         '403':
-          $ref: '#/components/responses/403Forbidden'
+          description: Пользователь не вправе изменять указанное заявление.
         '404':
-          $ref: '#/components/responses/404NotFound'
+          description: Заявление не найдено.
         '409':
-          $ref: '#/components/responses/409Conflict'
+          description: Заявление находится в статусе, не допускающем внесение изменений.
         '500':
-          $ref: '#/components/responses/500InternalServerError'
+          description: При обработке запроса произошла непредвиденная внутренняя ошибка.
         '503':
-          $ref: '#/components/responses/503ServiceUnavailable'
+          description: Операция временно не может быть выполнена.
 
-    get:
-      summary: Получение заявления из внутреннего контура (BE -> ИШД)
-      description: Метод используется для получения из GreenData через ИШД данных заявления на подключение к Платформе. Документы заявления данным методом не возвращаются.
-      parameters:
-        - name: applicationId
-          in: path
-          required: true
-          description: Идентификатор заявления
-          schema:
-            type: string
-      responses:
-        '200':
-          description: Данные заявления успешно получены
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ApplicationDetailsIshdResponse'
-        '400':
-          $ref: '#/components/responses/400BadRequest'
-        '401':
-          $ref: '#/components/responses/401Unauthorized'
-        '403':
-          $ref: '#/components/responses/403Forbidden'
-        '404':
-          $ref: '#/components/responses/404NotFound'
-        '500':
-          $ref: '#/components/responses/500InternalServerError'
-        '503':
-          $ref: '#/components/responses/503ServiceUnavailable'
-
-  # =========================================================================
-  # 7.3.3.1.5 Направление заявления в статус SUBMITTED (FE -> BE)
-  # =========================================================================
   /api/subparticipation/connection-applications/{applicationId}/submit:
     post:
-      summary: Направление заявления (FE -> BE)
-      description: Метод используется для направления ранее сформированного и подписанного заявления во внутренний контур ВЭБ.РФ и его перевода из статуса DRAFT в статус SUBMITTED.
+      tags:
+        - Subparticipation
+      operationId: submitConnectionApplication
+      summary: Направление заявления
+      description: >-
+        Направляет ранее сформированное и подписанное заявление во внутренний контур ВЭБ.РФ и
+        переводит его из статуса DRAFT в SUBMITTED. Сохранённые данные и документы повторно не
+        передаются в рамках этого метода.
       parameters:
         - name: applicationId
           in: path
           required: true
-          description: Идентификатор направляемого заявления
+          description: Идентификатор направляемого заявления.
           schema:
             type: string
+          example: application-123
+        - name: partnerId
+          in: query
+          required: true
+          description: Идентификатор организации, от имени которой пользователь направляет запрос.
+          schema:
+            type: string
+          example: partnerId-123
       responses:
         '200':
-          description: Заявление успешно направлено и переведено в статус SUBMITTED
+          description: Заявление успешно направлено и переведено в статус SUBMITTED; тело ответа отсутствует.
         '400':
-          $ref: '#/components/responses/400BadRequest'
+          description: >-
+            Запрос не соответствует контракту либо в заявлении отсутствуют обязательные сведения,
+            подтверждения или документы.
         '401':
-          $ref: '#/components/responses/401Unauthorized'
+          description: Не удалось подтвердить авторизацию пользователя.
         '404':
-          $ref: '#/components/responses/404NotFound'
+          description: Заявление не найдено.
         '409':
-          $ref: '#/components/responses/409Conflict'
+          description: Заявление находится в статусе, не допускающем направление.
         '500':
-          $ref: '#/components/responses/500InternalServerError'
+          description: При обработке запроса произошла непредвиденная внутренняя ошибка.
         '503':
-          $ref: '#/components/responses/503ServiceUnavailable'
+          description: Операция временно не может быть выполнена.
 
-  # ===================================================================================
-  # 7.3.3.1.6 Передача статуса направленного заявления во внутренний контур (BE -> ИШД)
-  # ===================================================================================
-  /subparticipation/connection-applications/{applicationId}/status:
-    put:
-      summary: Передача статуса направленного заявления во внутренний контур (BE -> ИШД)
-      description: Перевод направленного заявления из статуса DRAFT в статус SUBMITTED во внутреннем контуре ВЭБ.РФ.
+  /api/subparticipation/connection-applications/{applicationId}:
+    delete:
+      tags:
+        - Subparticipation
+      operationId: withdrawConnectionApplication
+      summary: Отзыв заявления
+      description: >-
+        Отзывает ранее направленное заявление в статусе SUBMITTED после подтверждения пользователем.
+        Backend проверяет полномочия и текущий статус, передаёт запрос через ИШД и переводит заявление
+        в статус WITHDRAWN.
       parameters:
         - name: applicationId
           in: path
           required: true
-          description: Идентификатор направляемого заявления
+          description: Идентификатор отзываемого заявления.
           schema:
             type: string
+          example: application-123
+        - name: partnerId
+          in: query
+          required: true
+          description: Идентификатор организации, от имени которой пользователь направляет запрос.
+          schema:
+            type: string
+          example: partnerId-123
+      responses:
+        '200':
+          description: Заявление успешно отозвано; тело ответа отсутствует.
+        '400':
+          description: Параметр applicationId отсутствует или передан в некорректном формате.
+        '401':
+          description: Не удалось подтвердить авторизацию пользователя.
+        '403':
+          description: Пользователь не вправе отозвать указанное заявление.
+        '404':
+          description: Заявление с указанным идентификатором не найдено.
+        '409':
+          description: Текущий статус заявления не допускает его отзыв.
+        '500':
+          description: При обработке запроса произошла внутренняя ошибка.
+        '503':
+          description: Операция временно не может быть выполнена.
+
+  /api/subparticipation/prerequisite-requests:
+    post:
+      tags:
+        - Subparticipation
+      operationId: createPrerequisiteRequest
+      summary: Направление запроса на выполнение предусловий
+      description: >-
+        Принимает от Главного пользователя запрос на выполнение одного или нескольких обязательных
+        предусловий, актуальный статус которых равен NOT_COMPLETED.
       requestBody:
         required: true
+        description: Идентификатор выбранной организации и коды предусловий, которые требуется выполнить.
         content:
           application/json:
             schema:
-              type: object
-              required:
-                - status
-              properties:
-                status:
-                  type: string
-                  enum:
-                    - SUBMITTED
-                  description: Устанавливаемый статус заявления
-      responses:
-        '200':
-          description: Заявлению успешно установлен статус SUBMITTED
-        '400':
-          $ref: '#/components/responses/400BadRequest'
-        '401':
-          $ref: '#/components/responses/401Unauthorized'
-        '403':
-          $ref: '#/components/responses/403Forbidden'
-        '404':
-          $ref: '#/components/responses/404NotFound'
-        '409':
-          $ref: '#/components/responses/409Conflict'
-        '500':
-          $ref: '#/components/responses/500InternalServerError'
-        '503':
-          $ref: '#/components/responses/503ServiceUnavailable'
-
-  # =========================================================================
-  # 7.3.4.1.3 Отзыв заявления из статуса SUBMITTED в WITHDRAWN (FE -> BE)
-  # =========================================================================
-  /api/subparticipation/connection-applications/{applicationId}/withdraw:
-    post:
-      summary: Отзыв заявления (FE -> BE)
-      description: Метод используется FE для отзыва ранее направленного заявления, находящегося в статусе SUBMITTED. В результате успешного отзыва заявление переводится в статус WITHDRAWN.
-      parameters:
-        - name: applicationId
-          in: path
-          required: true
-          description: Идентификатор отзываемого заявления
-          schema:
-            type: string
-      responses:
-        '200':
-          description: Заявление успешно отозвано
-        '400':
-          $ref: '#/components/responses/400BadRequest'
-        '401':
-          $ref: '#/components/responses/401Unauthorized'
-        '403':
-          $ref: '#/components/responses/403Forbidden'
-        '404':
-          $ref: '#/components/responses/404NotFound'
-        '409':
-          $ref: '#/components/responses/409Conflict'
-        '500':
-          $ref: '#/components/responses/500InternalServerError'
-        '503':
-          $ref: '#/components/responses/503ServiceUnavailable'
-
-  # =========================================================================
-  # 7.3.4.1.4 Передача отзыва во внутренний контур ВЭБ.РФ (BE -> ИШД)
-  # =========================================================================
-  /subparticipation/connection-applications/{applicationId}/withdraw:
-    post:
-      summary: Передача отзыва во внутренний контур ВЭБ.РФ (BE -> ИШД)
-      description: Метод используется BE системы «Мой ВЭБ.РФ» для передачи запроса на отзыв ранее направленного заявления во внутренний контур ВЭБ.РФ через ИШД.
-      parameters:
-        - name: applicationId
-          in: path
-          required: true
-          description: Идентификатор отзываемого заявления
-          schema:
-            type: string
-      responses:
-        '200':
-          description: Запрос на отзыв заявления успешно выполнен во внутреннем контуре
-        '400':
-          $ref: '#/components/responses/400BadRequest'
-        '404':
-          $ref: '#/components/responses/404NotFound'
-        '409':
-          $ref: '#/components/responses/409Conflict'
-        '500':
-          $ref: '#/components/responses/500InternalServerError'
-        '503':
-          $ref: '#/components/responses/503ServiceUnavailable'
-
-  # =========================================================================
-  # 7.5.2.1 Получение списка проектов, доступных организации  (FE -> BE)
-  # =========================================================================
-  /api/subparticipation/projects:
-    get:
-      summary: Получение списка проектов, доступных организации (FE -> BE)
-      description: Метод используется FE для получения списка проектов, доступных пользователю по результатам обработки чек-листа.
-      parameters:
-        - name: partner
-          in: query
-          required: true
-          description: Идентификатор организации, от имени которой Пользователь работает в текущем сеансе
-          schema:
-            type: string
-      responses:
-        '200':
-          description: Актуальный список проектов успешно получен
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ProjectsListResponse'
-        '400':
-          $ref: '#/components/responses/400BadRequest'
-        '401':
-          $ref: '#/components/responses/401Unauthorized'
-        '403':
-          $ref: '#/components/responses/403Forbidden'
-        '404':
-          $ref: '#/components/responses/404NotFound'
-        '500':
-          $ref: '#/components/responses/500InternalServerError'
-        '503':
-          $ref: '#/components/responses/503ServiceUnavailable'
-
-  # =========================================================================
-  # 7.5.2.2 Запрос списка проектов во внутреннем контуре (BE -> ИШД)
-  # =========================================================================
-  /subparticipation/projects:
-    get:
-      summary: Запрос списка проектов во внутреннем контуре (BE -> ИШД)
-      description: Передача запроса через ИШД на получение списка проектов из системы GreenData.
-      parameters:
-        - name: partner
-          in: query
-          required: true
-          description: Идентификатор организации, от имени которой Пользователь работает в текущем сеансе
-          schema:
-            type: string
-      responses:
-        '200':
-          description: Список проектов успешно получен из внутреннего контура
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ProjectsListResponse'
-        '400':
-          $ref: '#/components/responses/400BadRequest'
-        '401':
-          $ref: '#/components/responses/401Unauthorized'
-        '403':
-          $ref: '#/components/responses/403Forbidden'
-        '404':
-          $ref: '#/components/responses/404NotFound'
-        '500':
-          $ref: '#/components/responses/500InternalServerError'
-        '503':
-          $ref: '#/components/responses/503ServiceUnavailable'
-
-  # =========================================================================
-  # 7.5.2.3 Получение детальных данных выбранного проекта (FE -> BE)
-  # =========================================================================
-  /api/subparticipation/project-details:
-    get:
-      summary: Получение детальных данных выбранного проекта (FE -> BE)
-      description: Метод используется FE для получения подробной карточки проекта и связанных с ним траншей.
-      parameters:
-        - name: partner
-          in: query
-          required: true
-          description: Идентификатор организации
-          schema:
-            type: string
-        - name: project
-          in: query
-          required: true
-          description: Идентификатор проекта
-          schema:
-            type: string
-      responses:
-        '200':
-          description: Детальная информация по проекту успешно получена
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ProjectDetailsResponse'
-        '400':
-          $ref: '#/components/responses/400BadRequest'
-        '401':
-          $ref: '#/components/responses/401Unauthorized'
-        '403':
-          $ref: '#/components/responses/403Forbidden'
-        '404':
-          $ref: '#/components/responses/404NotFound'
-        '500':
-          $ref: '#/components/responses/500InternalServerError'
-        '503':
-          $ref: '#/components/responses/503ServiceUnavailable'
-
-  # =========================================================================
-  # 7.5.2.4 Запрос детальных данных проекта из GreenData (BE -> ИШД)
-  # =========================================================================
-  /subparticipation/project-details:
-    get:
-      summary: Запрос детальных данных проекта из GreenData (BE -> ИШД)
-      description: Передача запроса на получение подробных карточек проектов через ИШД.
-      parameters:
-        - name: partner
-          in: query
-          required: true
-          description: Идентификатор организации
-          schema:
-            type: string
-        - name: project
-          in: query
-          required: true
-          description: Идентификатор проекта
-          schema:
-            type: string
-      responses:
-        '200':
-          description: Детальная информация по проекту возвращена из GreenData
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ProjectDetailsResponse'
-        '400':
-          $ref: '#/components/responses/400BadRequest'
-        '401':
-          $ref: '#/components/responses/401Unauthorized'
-        '403':
-          $ref: '#/components/responses/403Forbidden'
-        '404':
-          $ref: '#/components/responses/404NotFound'
-        '500':
-          $ref: '#/components/responses/500InternalServerError'
-        '503':
-          $ref: '#/components/responses/503ServiceUnavailable'
-
-  # =========================================================================
-  # 7.5.2.5 Получение подробной карточки выбранного транша (FE -> BE)
-  # =========================================================================
-  /api/subparticipation/project-tranche-details:
-    get:
-      summary: Получение подробной карточки выбранного транша (FE -> BE)
-      description: Метод используется FE для визуализации всех финансовых и залоговых параметров выбранного транша.
-      parameters:
-        - name: partner
-          in: query
-          required: true
-          description: Идентификатор организации
-          schema:
-            type: string
-        - name: tranche
-          in: query
-          required: true
-          description: Идентификатор транша
-          schema:
-            type: string
-      responses:
-        '200':
-          description: Подробная информация по траншу успешно получена
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/TrancheDetailsResponse'
-        '400':
-          $ref: '#/components/responses/400BadRequest'
-        '401':
-          $ref: '#/components/responses/401Unauthorized'
-        '403':
-          $ref: '#/components/responses/403Forbidden'
-        '404':
-          $ref: '#/components/responses/404NotFound'
-        '500':
-          $ref: '#/components/responses/500InternalServerError'
-        '503':
-          $ref: '#/components/responses/503ServiceUnavailable'
-
-  # =========================================================================
-  # 7.5.2.6 Запрос данных транша из GreenData (BE -> ИШД)
-  # =========================================================================
-  /subparticipation/project-tranche-details:
-    get:
-      summary: Запрос данных транша из GreenData (BE -> ИШД)
-      description: Метод передачи запроса через ИШД для получения финансово-залоговой карточки транша.
-      parameters:
-        - name: partner
-          in: query
-          required: true
-          description: Идентификатор организации
-          schema:
-            type: string
-        - name: tranche
-          in: query
-          required: true
-          description: Идентификатор транша
-          schema:
-            type: string
-      responses:
-        '200':
-          description: Подробная информация по траншу успешно извлечена из системы-источника
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/TrancheDetailsResponse'
-        '400':
-          $ref: '#/components/responses/400BadRequest'
-        '401':
-          $ref: '#/components/responses/401Unauthorized'
-        '403':
-          $ref: '#/components/responses/403Forbidden'
-        '404':
-          $ref: '#/components/responses/404NotFound'
-        '500':
-          $ref: '#/components/responses/500InternalServerError'
-        '503':
-          $ref: '#/components/responses/503ServiceUnavailable'
-
-  # =========================================================================
-  # 7.6.1.1 Получение структуры досье выбранного проекта (FE -> BE)
-  # =========================================================================
-  /api/subparticipation/project-dossier:
-    get:
-      summary: Получение структуры досье выбранного проекта (FE -> BE)
-      description: Метод используется FE для получения дерева разделов досье проекта и количества новых документов. Взаимодействие с ИШД не выполняется, данные берутся через SharepointService и внутреннюю БД.
-      parameters:
-        - name: partner
-          in: query
-          required: true
-          description: Идентификатор организации, от имени которой Пользователь работает в текущем сеансе
-          schema:
-            type: string
-        - name: project
-          in: query
-          required: true
-          description: Идентификатор выбранного проекта
-          schema:
-            type: string
-      responses:
-        '200':
-          description: Структура досье успешно получена
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ProjectDossierStructureResponse'
-        '400':
-          $ref: '#/components/responses/400BadRequest'
-        '401':
-          $ref: '#/components/responses/401Unauthorized'
-        '403':
-          $ref: '#/components/responses/403Forbidden'
-        '404':
-          $ref: '#/components/responses/404NotFound'
-        '500':
-          $ref: '#/components/responses/500InternalServerError'
-        '502':
-          description: При обращении к WAF или SharePoint получен некорректный ответ
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '503':
-          $ref: '#/components/responses/503ServiceUnavailable'
-
-  # =========================================================================
-  # 7.6.1.2 Получение списка файлов выбранного комплекта документов (FE -> BE)
-  # =========================================================================
-  /api/subparticipation/dossier-document-files:
-    get:
-      summary: Получение списка файлов выбранного комплекта документов досье (FE -> BE)
-      description: Метод используется FE для получения списка файлов, входящих в выбранный комплект (папку) документов досье, с признаком просмотра каждого файла организацией.
-      parameters:
-        - name: partner
-          in: query
-          required: true
-          description: Идентификатор организации, от имени которой Пользователь работает в текущем сеансе
-          schema:
-            type: string
-        - name: project
-          in: query
-          required: true
-          description: Идентификатор проекта
-          schema:
-            type: string
-        - name: documentSet
-          in: query
-          required: true
-          description: Идентификатор выбранного комплекта документов (раздела структуры)
-          schema:
-            type: string
-      responses:
-        '200':
-          description: Список файлов выбранного комплекта документов успешно получен
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/DossierDocumentFilesResponse'
-        '400':
-          $ref: '#/components/responses/400BadRequest'
-        '401':
-          $ref: '#/components/responses/401Unauthorized'
-        '403':
-          $ref: '#/components/responses/403Forbidden'
-        '404':
-          $ref: '#/components/responses/404NotFound'
-        '500':
-          $ref: '#/components/responses/500InternalServerError'
-        '502':
-          description: При обращении к WAF или SharePoint получен некорректный ответ
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '503':
-          $ref: '#/components/responses/503ServiceUnavailable'
-
-  # =========================================================================
-  # 7.6.1.3 Фиксация факта просмотра документа (FE -> BE)
-  # =========================================================================
-  /api/subparticipation/dossier-document-viewed:
-    post:
-      summary: Фиксация факта просмотра документа (FE -> BE)
-      description: Метод используется FE для фиксации факта успешного скачивания документа и последующей актуализации признака просмотра во внутренней БД PostgreSQL.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/DocumentViewedRequest'
+              $ref: '#/components/schemas/PrerequisiteRequest'
+            example:
+              partnerId: "12345"
+              prerequisiteCodes:
+                - FPF
+                - KYC
       responses:
         '204':
-          description: Факт просмотра документа успешно зафиксирован либо документ уже был отмечен как просмотренный
+          description: Запрос успешно обработан.
         '400':
-          $ref: '#/components/responses/400BadRequest'
+          description: Запрос не соответствует установленному контракту.
         '401':
-          $ref: '#/components/responses/401Unauthorized'
+          description: Не удалось подтвердить авторизацию пользователя.
         '403':
-          $ref: '#/components/responses/403Forbidden'
+          description: Авторизованный пользователь не вправе выполнить операцию.
         '404':
-          $ref: '#/components/responses/404NotFound'
-        '500':
-          $ref: '#/components/responses/500InternalServerError'
-        '503':
-          $ref: '#/components/responses/503ServiceUnavailable'
-
-  # =========================================================================
-  # 7.6.1.4 Направление запроса дополнительной информации или документов (FE -> BE)
-  # =========================================================================
-  /api/subparticipation/dossier/request-more-info:
-    post:
-      summary: Направление запроса дополнительной информации или документов (FE -> BE)
-      description: Метод используется FE для направления текстового запроса на предоставление дополнительной информации или документов по выбранному проекту во внутренний контур.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/DossierMoreInfoRequest'
-      responses:
-        '201':
-          description: Запрос дополнительной информации или документов успешно зарегистрирован во внутреннем контуре
-        '400':
-          $ref: '#/components/responses/400BadRequest'
-        '401':
-          $ref: '#/components/responses/401Unauthorized'
-        '403':
-          $ref: '#/components/responses/403Forbidden'
-        '404':
-          $ref: '#/components/responses/404NotFound'
+          description: Запрашиваемая организация не найдена.
         '409':
-          $ref: '#/components/responses/409Conflict'
+          description: Запрос соответствует контракту, но противоречит текущему состоянию данных.
         '500':
-          $ref: '#/components/responses/500InternalServerError'
-        '502':
-          description: Через ИШД получен некорректный ответ внутреннего контура ВЭБ.РФ
+          description: При обработке запроса произошла непредвиденная внутренняя ошибка.
+        '503':
+          description: Операция временно не может быть выполнена.
+
+  /api/subparticipation/checklists:
+    get:
+      tags:
+        - Subparticipation
+      operationId: getChecklists
+      summary: Получение списка чек-листов
+      description: >-
+        Возвращает FE полный список чек-листов выбранной организации. Фильтрация, распределение
+        по вкладкам и подсчёт количества записей выполняются на FE; при отсутствии записей
+        возвращается пустой массив.
+      parameters:
+        - name: partner
+          in: query
+          required: true
+          description: Идентификатор организации, для которой запрашивается реестр чек-листов.
+          schema:
+            type: string
+          example: "12345"
+      responses:
+        '200':
+          description: Реестр чек-листов успешно получен.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ErrorResponse'
+                $ref: '#/components/schemas/ChecklistsResponse'
+              example:
+                checklists:
+                  - id: checklist-123
+                    number: null
+                    date: null
+                    priorityIndustries: []
+                    minimumParticipationAmount: 5000000
+                    status: DRAFT
+        '400':
+          description: Запрос не соответствует контракту либо параметры переданы в некорректном формате.
+        '401':
+          description: Не удалось подтвердить авторизацию пользователя.
+        '403':
+          description: Пользователь не вправе просматривать чек-листы выбранной организации.
+        '404':
+          description: Организация с указанным идентификатором не найдена.
+        '500':
+          description: При обработке запроса произошла непредвиденная внутренняя ошибка.
         '503':
-          $ref: '#/components/responses/503ServiceUnavailable'
-
-  # =========================================================================
-  # 7.6.1.5 Передача запроса дополнительной информации во внутренний контур (BE -> ИШД)
-  # =========================================================================
-  /subparticipation/dossier/request-more-info:
+          description: Операция временно не может быть выполнена.
     post:
-      summary: Передача запроса дополнительной информации во внутренний контур (BE -> ИШД)
-      description: Метод используется BE системы «Мой ВЭБ.РФ» для передачи через ИШД запроса на предоставление дополнительной информации по выбранному проекту.
+      tags:
+        - Subparticipation
+      operationId: createChecklist
+      summary: Создание нового чек-листа
+      description: >-
+        Создаёт чек-лист выбранной организации в статусе DRAFT либо сразу направляет его
+        на рассмотрение в статусе SUBMITTED. Операция доступна при отсутствии другого чек-листа
+        организации в неокончательном статусе.
+      parameters:
+        - name: partner
+          in: query
+          required: true
+          description: Идентификатор организации, от имени которой создаётся чек-лист.
+          schema:
+            type: string
+          example: "12345"
       requestBody:
         required: true
+        description: Целевой статус и актуальные данные нового чек-листа.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChecklistCreateRequest'
+            example:
+              status: DRAFT
+              priorityIndustries: []
+              bankName: АО «Уральский-Банк»
+              minimumParticipationAmount: 5000000
+              maxBorrowerLimit: До 15% капитала банка
+              maxSubparticipationRate: КС + 5 п.п.
+              longTermParticipation: true
+              trancheBParticipation: true
+              investmentStageParticipation: true
+              projectRiskReadiness: true
+              acceptableSecurity: Залог основных активов проекта, поручительство спонсора проекта
+      responses:
+        '200':
+          description: Чек-лист создан в переданном целевом статусе; возвращён его идентификатор.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreateChecklistResponse'
+              example:
+                checklistId: checklist-123
+        '400':
+          description: Запрос не соответствует контракту либо тело содержит некорректные данные.
+        '401':
+          description: Не удалось подтвердить авторизацию пользователя.
+        '403':
+          description: Пользователь не вправе создавать чек-лист от имени выбранной организации.
+        '404':
+          description: Организация с указанным идентификатором не найдена.
+        '409':
+          description: Для выбранной организации уже существует чек-лист в неокончательном статусе.
+        '500':
+          description: При обработке запроса произошла непредвиденная внутренняя ошибка.
+        '503':
+          description: Операция создания чек-листа временно не может быть выполнена.
+
+  /api/subparticipation/checklists/{checklistId}:
+    get:
+      tags:
+        - Subparticipation
+      operationId: getChecklist
+      summary: Получение данных выбранного чек-листа
+      description: >-
+        Возвращает актуальные данные выбранного чек-листа для просмотра либо продолжения
+        редактирования, если чек-лист находится в статусе DRAFT.
+      parameters:
+        - name: checklistId
+          in: path
+          required: true
+          description: Уникальный идентификатор запрашиваемого чек-листа.
+          schema:
+            type: string
+          example: checklist-123
+        - name: partner
+          in: query
+          required: true
+          description: Идентификатор организации, от имени которой запрашиваются данные чек-листа.
+          schema:
+            type: string
+          example: "12345"
+      responses:
+        '200':
+          description: Данные чек-листа успешно получены.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChecklistDetailsResponse'
+              example:
+                id: checklist-123
+                number: null
+                date: null
+                status: DRAFT
+                bankName: АО «Уральский-Банк»
+                priorityIndustries: []
+                minimumParticipationAmount: 5000000
+                maxBorrowerLimit: До 15% капитала банка
+                maxSubparticipationRate: КС + 5 п.п.
+                longTermParticipation: true
+                trancheBParticipation: true
+                investmentStageParticipation: true
+                projectRiskReadiness: true
+                acceptableSecurity: Залог основных активов проекта, поручительство спонсора проекта
+        '400':
+          description: Запрос не соответствует установленному контракту.
+        '401':
+          description: Не удалось подтвердить авторизацию пользователя.
+        '403':
+          description: Пользователь не вправе просматривать чек-лист выбранной организации.
+        '404':
+          description: Чек-лист с указанным идентификатором не найден.
+        '500':
+          description: При обработке запроса произошла непредвиденная внутренняя ошибка.
+        '503':
+          description: Операция временно не может быть выполнена.
+    put:
+      tags:
+        - Subparticipation
+      operationId: updateChecklist
+      summary: Обновление чек-листа
+      description: >-
+        Сохраняет актуальные данные ранее созданного чек-листа в статусе DRAFT либо направляет
+        его на рассмотрение посредством целевого статуса SUBMITTED. Новая запись не создаётся.
+      parameters:
+        - name: checklistId
+          in: path
+          required: true
+          description: Уникальный идентификатор изменяемого чек-листа.
+          schema:
+            type: string
+          example: checklist-123
+        - name: partnerId
+          in: query
+          required: true
+          description: Идентификатор организации, от имени которой пользователь направляет запрос.
+          schema:
+            type: string
+          example: partnerId-123
+      requestBody:
+        required: true
+        description: Целевой статус и актуальное состояние данных изменяемого чек-листа.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChecklistUpdateRequest'
+            example:
+              status: DRAFT
+              priorityIndustries: []
+              bankName: АО «Уральский-Банк»
+              minimumParticipationAmount: 5000000
+              maxBorrowerLimit: До 15% капитала банка
+              maxSubparticipationRate: КС + 5 п.п.
+              longTermParticipation: true
+              trancheBParticipation: true
+              investmentStageParticipation: true
+              projectRiskReadiness: true
+              acceptableSecurity: Залог основных активов проекта, поручительство спонсора проекта
+      responses:
+        '200':
+          description: Изменения чек-листа успешно сохранены; тело ответа отсутствует.
+        '400':
+          description: Запрос не соответствует контракту либо тело содержит некорректные данные.
+        '401':
+          description: Не удалось подтвердить авторизацию пользователя.
+        '403':
+          description: Пользователь не вправе изменять указанный чек-лист.
+        '404':
+          description: Чек-лист с указанным идентификатором не найден.
+        '409':
+          description: Чек-лист находится в статусе, не допускающем внесение изменений.
+        '500':
+          description: При обработке запроса произошла непредвиденная внутренняя ошибка.
+        '503':
+          description: Операция изменения чек-листа временно не может быть выполнена.
+    delete:
+      tags:
+        - Subparticipation
+      operationId: withdrawChecklist
+      summary: Отзыв ранее направленного чек-листа
+      description: >-
+        Отзывает чек-лист в статусе SUBMITTED и переводит его в статус WITHDRAWN.
+        Для чек-листа в другом статусе операция недоступна.
+      parameters:
+        - name: checklistId
+          in: path
+          required: true
+          description: Уникальный идентификатор отзываемого чек-листа.
+          schema:
+            type: string
+          example: checklist-123
+        - name: partnerId
+          in: query
+          required: true
+          description: Идентификатор организации, от имени которой пользователь направляет запрос.
+          schema:
+            type: string
+          example: partnerId-123
+      responses:
+        '200':
+          description: Чек-лист успешно отозван; тело ответа отсутствует.
+        '400':
+          description: Запрос не соответствует установленному контракту.
+        '401':
+          description: Не удалось подтвердить авторизацию пользователя.
+        '403':
+          description: Пользователь не вправе отзывать указанный чек-лист.
+        '404':
+          description: Чек-лист с указанным идентификатором не найден.
+        '409':
+          description: Чек-лист не находится в статусе SUBMITTED и не допускает отзыв.
+        '500':
+          description: При обработке запроса произошла непредвиденная внутренняя ошибка.
+        '503':
+          description: Операция отзыва чек-листа временно не может быть выполнена.
+
+  /api/subparticipation:
+    get:
+      tags:
+        - Subparticipation
+      operationId: getProjects
+      summary: Получение списка проектов, доступных организации пользователя
+      description: >-
+        Возвращает FE актуальный список проектов, доступных выбранной организации по результатам
+        обработки ранее поданного чек-листа. При отсутствии проектов возвращается пустой массив.
+      parameters:
+        - name: partner
+          in: query
+          required: true
+          description: Идентификатор организации, от имени которой пользователь работает в текущем сеансе.
+          schema:
+            type: string
+          example: "12345"
+      responses:
+        '200':
+          description: Актуальный список проектов успешно получен.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectsResponse'
+              example:
+                projects:
+                  - id: "101"
+                    name: Строительство индустриального парка
+                    status: AVAILABLE
+                    description: Проект предусматривает строительство современного индустриального парка класса А
+                  - id: "102"
+                    name: Синдицированное финансирование девелоперского проекта
+                    status: UNAVAILABLE
+                    description: Проект предусматривает организацию синдицированного финансирования
+        '400':
+          description: Запрос не соответствует установленному контракту.
+        '401':
+          description: Не удалось подтвердить авторизацию пользователя.
+        '403':
+          description: Пользователь не имеет права получить список проектов выбранной организации.
+        '404':
+          description: Указанная организация или пользователь не найдены.
+        '500':
+          description: При обработке запроса произошла непредвиденная внутренняя ошибка.
+        '503':
+          description: ИШД временно не может обработать запрос.
+
+  /api/subparticipation/{projectId}:
+    get:
+      tags:
+        - Subparticipation
+      operationId: getProjectDetails
+      summary: Получение подробных данных выбранного проекта
+      description: >-
+        Возвращает FE основные сведения, ключевые показатели и доступные транши выбранного проекта
+        для организации, указанной в текущем сеансе.
+      parameters:
+        - name: partner
+          in: query
+          required: true
+          description: Идентификатор организации, от имени которой пользователь работает в текущем сеансе.
+          schema:
+            type: string
+          example: "12345"
+        - name: projectId
+          in: path
+          required: true
+          description: Идентификатор выбранного проекта.
+          schema:
+            type: string
+          example: "101"
+      responses:
+        '200':
+          description: Подробные данные выбранного проекта успешно получены.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectDetailsResponse'
+              example:
+                id: "101"
+                name: Строительство индустриального парка
+                status: AVAILABLE
+                description: Проект предусматривает строительство современного индустриального парка класса А
+                totalCost: 1000000000
+                currency: RUB
+                fundingPeriod: 60
+                loanAmount: 750000000
+                projectType: Инвестиционный проект
+                industry: Промышленность
+                location: Московская область
+                beneficiary: АО «Инвестор»
+                startDate: '2026-01-01'
+                endDate: '2030-12-31'
+                participants:
+                  - ВЭБ.РФ
+                  - АО Банк
+                interestRate: 6.75
+                economyDirection: Развитие инфраструктуры
+                borrower: ООО «Проект»
+                projectPhase: Строительство
+                plannedCommissioningDate: '2028-12-31'
+                actualCommissioningDate: null
+                imageUrl: https://example.com/project.jpg
+                tranches:
+                  - id: tranche-1
+                    name: Транш A
+                    amount: 150000000
+                    interestRate: 6.75
+                    loanTerm: 36
+                    currentDebt: 100000000
+                    status: AVAILABLE
+        '400':
+          description: Запрос не соответствует установленному контракту.
+        '401':
+          description: Не удалось подтвердить авторизацию пользователя.
+        '403':
+          description: Запрашиваемый проект недоступен пользователю Банка.
+        '404':
+          description: Указанная организация, пользователь или проект не найдены.
+        '500':
+          description: При обработке запроса произошла непредвиденная внутренняя ошибка.
+        '503':
+          description: ИШД временно не может обработать запрос.
+
+  /api/subparticipation/{projectId}/tranches/{trancheId}:
+    get:
+      tags:
+        - Subparticipation
+      operationId: getProjectTrancheDetails
+      summary: Получение подробных данных выбранного транша
+      description: Возвращает FE детальную информацию по выбранному траншу проекта.
+      parameters:
+        - name: partner
+          in: query
+          required: true
+          description: Идентификатор организации, от имени которой пользователь работает в текущем сеансе.
+          schema:
+            type: string
+          example: "12345"
+        - name: projectId
+          in: path
+          required: true
+          description: Идентификатор проекта.
+          schema:
+            type: string
+          example: "12"
+        - name: trancheId
+          in: path
+          required: true
+          description: Идентификатор выбранного транша.
+          schema:
+            type: string
+          example: "1"
+      responses:
+        '200':
+          description: Подробные данные выбранного транша успешно получены.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TrancheDetailsResponse'
+              example:
+                id: "1"
+                name: Транш A
+                status: AVAILABLE
+                interestRate: 6.75
+                creditLimit: 150000000.00
+                currency: RUB
+                loanEndDate: 31.03.2028
+                minimumParticipationAmount: 5000000.00
+                availableParticipationAmount: 45000000.00
+                collateral:
+                  - Залог недвижимости (складские помещения, 45 000 кв. м)
+                  - Поручительство АО «ГарантИнвест»
+                  - Залог оборудования (линия розлива, 5 ед.)
+                gracePeriod: 6
+                principalRepayment: Ежемесячно, равными долями, начиная с 7-го месяца
+                interestPayment: Ежемесячно, не позднее 25-го числа
+                firstPaymentDate: 31.03.2028
+                finalRepaymentDate: 31.03.2028
+                projectId: "101"
+        '400':
+          description: Запрос не соответствует установленному контракту.
+        '401':
+          description: Не удалось подтвердить авторизацию пользователя.
+        '403':
+          description: Запрашиваемый транш проекта недоступен пользователю Банка.
+        '404':
+          description: Указанная организация, пользователь или транш не найдены.
+        '500':
+          description: При обработке запроса произошла непредвиденная внутренняя ошибка.
+        '503':
+          description: ИШД временно не может обработать запрос.
+
+  /api/subparticipation/access-project-dossier:
+    post:
+      tags:
+        - Subparticipation
+      operationId: requestProjectDossierAccess
+      summary: Направление запроса на предоставление доступа к досье проекта
+      description: >-
+        Принимает от FE запрос пользователя на предоставление выбранной организации доступа к досье
+        выбранного проекта и после успешной регистрации запроса возвращает 201 Created.
+      parameters:
+        - name: partner
+          in: query
+          required: true
+          description: Идентификатор организации, от имени которой пользователь работает в текущем сеансе.
+          schema:
+            type: string
+          example: "12345"
+      requestBody:
+        required: true
+        description: Идентификаторы организации и проекта, а также статус проекта после направления запроса доступа к досье.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProjectDossierAccessRequest'
+            example:
+              partnerId: "12345"
+              projectId: "101"
+              status: REQUESTED
+      responses:
+        '201':
+          description: Запрос на предоставление доступа к досье успешно зарегистрирован; тело ответа отсутствует.
+        '400':
+          description: Запрос не соответствует установленному контракту.
+        '401':
+          description: Не удалось подтвердить авторизацию пользователя.
+        '403':
+          description: Авторизованный пользователь не вправе выполнить операцию.
+        '404':
+          description: Запрашиваемая организация не найдена.
+        '409':
+          description: Запрос соответствует контракту, но противоречит текущему состоянию данных.
+        '500':
+          description: При обработке запроса произошла непредвиденная внутренняя ошибка.
+        '503':
+          description: Операция временно не может быть выполнена.
+
+  /api/subparticipation/{projectId}/dossier:
+    get:
+      tags:
+        - Subparticipation
+      operationId: getProjectDossier
+      summary: Получение проектного досье
+      description: >-
+        Возвращает FE дерево структуры досье, полный перечень файлов выбранного проекта, связи файлов
+        с элементами структуры и признаки просмотра файлов представителями указанной организации.
+        FE сопоставляет файлы с деревом по other.structureItems и считает новыми файлы с viewed = false.
+        При подсчёте общего количества новый файл учитывается один раз независимо от числа связанных
+        элементов структуры. При отсутствии элементов структуры или файлов возвращаются соответствующие
+        пустые массивы.
+      parameters:
+        - name: partner
+          in: query
+          required: true
+          description: Идентификатор организации, от имени которой пользователь работает в текущем сеансе.
+          schema:
+            type: string
+          example: "12345"
+        - name: projectId
+          in: path
+          required: true
+          description: Идентификатор выбранного проекта.
+          schema:
+            type: string
+          example: "101"
+      responses:
+        '200':
+          description: Структура и перечень файлов проектного досье успешно получены.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectDossierResponse'
+              example:
+                structure:
+                  - id: 1
+                    code: CREDIT_DOCUMENTS
+                    title: Кредитно-обеспечительная документация
+                    alias: creditDocuments
+                    type: SECTION
+                    partner: 12345
+                    children:
+                      - id: 2
+                        code: CREDIT_AGREEMENTS
+                        title: Кредитные договоры
+                        alias: creditAgreements
+                        type: DOCUMENT_SET
+                        partner: 12345
+                        children: []
+                files:
+                  - id: file-101
+                    name: Кредитный договор.pdf
+                    code: CREDIT_AGREEMENT
+                    typeId: PDF
+                    viewed: false
+                    other:
+                      structureItems:
+                        - 1
+                        - 2
+                  - id: file-102
+                    name: График платежей.xlsx
+                    code: PAYMENT_SCHEDULE
+                    typeId: XLSX
+                    viewed: true
+                    other:
+                      structureItems:
+                        - 2
+        '400':
+          description: Параметр partner или project отсутствует либо передан в некорректном формате.
+        '401':
+          description: Пользователь не авторизован.
+        '403':
+          description: Пользователь не имеет полномочий действовать от имени выбранной организации.
+        '404':
+          description: Организация, проект, каталог SharePoint или файл structure.txt не найдены.
+        '500':
+          description: При обработке запроса, чтении структуры, сопоставлении данных или формировании ответа произошла внутренняя ошибка.
+        '502':
+          description: При обращении к WAF или SharePoint получен некорректный ответ.
+        '503':
+          description: WAF, SharePoint или внутренняя PostgreSQL БД временно недоступны.
+
+  /api/subparticipation/dossier/{documentId}:
+    post:
+      tags:
+        - Subparticipation
+      operationId: markDossierDocumentViewed
+      summary: Фиксация факта просмотра документа
+      description: >-
+        Фиксирует для организации факт успешного скачивания документа. Повторный вызов для уже
+        просмотренного документа не создаёт дублирующую запись и также завершается ответом 204.
+        После успешного ответа FE устанавливает для файла viewed = true во всех связанных элементах
+        дерева и локально пересчитывает количество новых документов без повторного получения досье.
+      parameters:
+        - name: partner
+          in: query
+          required: true
+          description: Идентификатор организации, от имени которой пользователь работает в текущем сеансе.
+          schema:
+            type: string
+          example: "12345"
+        - name: documentId
+          in: path
+          required: true
+          description: Идентификатор документа
+          schema:
+            type: string
+          example: "12345"
+      responses:
+        '204':
+          description: Факт просмотра документа успешно зафиксирован либо документ уже был отмечен как просмотренный; тело ответа отсутствует.
+        '400':
+          description: partnerId или documentId отсутствует либо передан в некорректном формате.
+        '401':
+          description: Пользователь не авторизован.
+        '403':
+          description: Пользователь не имеет полномочий в отношении указанной организации либо документ относится к недоступному досье.
+        '404':
+          description: Указанная организация или документ не найдены.
+        '500':
+          description: При обработке запроса или сохранении сведений произошла внутренняя ошибка.
+        '503':
+          description: Внутренняя PostgreSQL БД временно недоступна.
+
+  /api/subparticipation/dossier/request-more-info:
+    post:
+      tags:
+        - Subparticipation
+      operationId: requestDossierMoreInfo
+      summary: Направление запроса дополнительной информации или документов
+      description: >-
+        Принимает от FE текстовый запрос на предоставление дополнительной информации или документов
+        по выбранному проекту и после его успешной регистрации во внутреннем контуре возвращает 201.
+      requestBody:
+        required: true
+        description: Организация, проект и текст запрашиваемой информации.
         content:
           application/json:
             schema:
               $ref: '#/components/schemas/DossierMoreInfoRequest'
+            example:
+              partnerId: "12345"
+              projectId: "101"
+              comment: Просим предоставить актуальный график погашения и документы по обеспечению.
       responses:
         '201':
-          description: Запрос дополнительной информации или документов успешно зарегистрирован
+          description: Запрос дополнительной информации или документов успешно зарегистрирован; тело ответа отсутствует.
         '400':
-          $ref: '#/components/responses/400BadRequest'
+          description: Один из обязательных параметров отсутствует или передан в некорректном формате либо comment не заполнен.
         '401':
-          $ref: '#/components/responses/401Unauthorized'
+          description: Пользователь не авторизован.
         '403':
-          $ref: '#/components/responses/403Forbidden'
+          description: Пользователь не имеет полномочий в отношении указанной организации или доступа к досье проекта.
         '404':
-          $ref: '#/components/responses/404NotFound'
+          description: Указанная организация или проект не найдены.
         '409':
-          $ref: '#/components/responses/409Conflict'
+          description: Направление запроса противоречит текущему состоянию проекта или досье.
         '500':
-          $ref: '#/components/responses/500InternalServerError'
+          description: При обработке запроса произошла внутренняя ошибка.
+        '502':
+          description: Через ИШД получен некорректный ответ внутреннего контура ВЭБ.РФ.
         '503':
-          $ref: '#/components/responses/503ServiceUnavailable'
+          description: ИШД или внутренний контур ВЭБ.РФ временно недоступны.
+
+  /api/subparticipation/projects/{projectId}/indicative-request-context:
+    get:
+      tags:
+        - Subparticipation
+      operationId: getIndicativeRequestContext
+      summary: Получение данных для формы заявления на индикативные условия
+      description: >-
+        Возвращает актуальные данные проекта и доступных для выбора траншей при открытии формы из
+        карточки проекта или транша. Backend проверяет доступ к досье и возможность подачи заявления,
+        а выбор транша по умолчанию при открытии из его карточки выполняет FE.
+      parameters:
+        - name: projectId
+          in: path
+          required: true
+          description: Идентификатор проекта.
+          schema:
+            type: string
+          example: "101"
+        - name: partner
+          in: query
+          required: true
+          description: Идентификатор выбранной организации.
+          schema:
+            type: string
+          example: "12345"
+      responses:
+        '200':
+          description: Данные для заполнения формы заявления успешно получены.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IndicativeRequestContextResponse'
+              example:
+                projectName: Строительство индустриального парка
+                tranches:
+                  - trancheId: tranche-1
+                    trancheName: Транш А
+                    currentDebt: 300000000000
+                    indicativeRate: "16,5% годовых"
+                    financingTerm: 36
+                    minimumParticipationAmount: 250000
+                    availableParticipationAmount: 30000000
+                  - trancheId: tranche-2
+                    trancheName: Транш Б
+                    currentDebt: 200000000000
+                    indicativeRate: "15,8% годовых"
+                    financingTerm: 24
+                    minimumParticipationAmount: 250000
+                    availableParticipationAmount: 20000000
+        '400':
+          description: Параметр projectId или partner отсутствует либо передан в некорректном формате.
+        '401':
+          description: Пользователь не авторизован.
+        '403':
+          description: Пользователь не имеет полномочий в отношении выбранной организации.
+        '404':
+          description: Выбранный проект не найден.
+        '409':
+          description: >-
+            Доступ к досье проекта не предоставлен, статус проекта не допускает подачу заявления
+            либо в проекте отсутствуют доступные для субучастия транши.
+        '500':
+          description: При обработке запроса произошла внутренняя ошибка.
+        '503':
+          description: Внутренний контур ВЭБ.РФ временно недоступен.
+
+  /api/subparticipation/indicative-requests:
+    post:
+      tags:
+        - Subparticipation
+      operationId: createIndicativeRequest
+      summary: Направление заявления на предоставление индикативных условий
+      description: >-
+        Создаёт и сразу направляет одно заявление по одному или нескольким выбранным траншам проекта
+        без сохранения черновика и подписания УКЭП. Backend повторно проверяет проект, отсутствие
+        повторяющихся траншей, доступность каждого транша и указанную для него сумму участия.
+      parameters:
+        - name: partner
+          in: query
+          required: true
+          description: Идентификатор выбранной организации.
+          schema:
+            type: string
+          example: "12345"
+      requestBody:
+        required: true
+        description: Идентификатор проекта и непустой массив выбранных траншей с суммой участия по каждому.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IndicativeRequestCreateRequest'
+            example:
+              projectId: "101"
+              tranches:
+                - trancheId: tranche-1
+                  participationAmount: 10000000
+                - trancheId: tranche-2
+                  participationAmount: 15000000
+      responses:
+        '200':
+          description: Заявление успешно создано и направлено.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreateIndicativeRequestResponse'
+              example:
+                participationId: participation-123
+        '400':
+          description: >-
+            Параметры запроса отсутствуют или имеют некорректный формат; не выбран ни один транш;
+            один транш передан несколько раз; выбранные транши не относятся к указанному проекту;
+            желаемая сумма хотя бы по одному траншу не соответствует установленным ограничениям.
+        '401':
+          description: Пользователь не авторизован.
+        '403':
+          description: Пользователь не имеет полномочий в отношении выбранной организации.
+        '404':
+          description: Указанный проект или хотя бы один из выбранных траншей не найден.
+        '409':
+          description: >-
+            Доступ к досье проекта не предоставлен, хотя бы один выбранный транш недоступен для
+            субучастия либо текущее состояние процесса не допускает подачу нового заявления.
+        '500':
+          description: При обработке запроса произошла внутренняя ошибка.
+        '503':
+          description: Внутренний контур ВЭБ.РФ временно недоступен.
+
+  /api/subparticipation/deals:
+    get:
+      tags:
+        - Subparticipation
+      operationId: getParticipations
+      summary: Получение реестра сделок субучастия
+      description: >-
+        Возвращает FE полный реестр процессов участия выбранной организации. Каждая запись соответствует
+        одной сделке и содержит один или несколько выбранных траншей. FE самостоятельно фильтрует и
+        сортирует записи, распределяет их по вкладкам и выбирает карточку по stage и status.
+      parameters:
+        - name: partner
+          in: query
+          required: true
+          description: Идентификатор организации, для которой запрашивается реестр сделок субучастия.
+          schema:
+            type: string
+          example: "12345"
+      responses:
+        '200':
+          description: Реестр сделок субучастия успешно получен.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ParticipationsResponse'
+              example:
+                participations:
+                  - participationId: participation-123
+                    number: ЗИУ-000123
+                    date: 21.09.2026
+                    projectName: Строительство индустриального парка
+                    tranches:
+                      - trancheId: tranche-1
+                        trancheType: Транш А
+                        participationAmount: 10000000
+                      - trancheId: tranche-2
+                        trancheType: Транш Б
+                        participationAmount: 15000000
+                    stage: INDICATIVE_REQUEST
+                    status: INDICATIVE_REQUEST_SUBMITTED
+        '400':
+          description: Параметры запроса некорректны либо указанный статус не относится к выбранному этапу.
+        '401':
+          description: Не удалось подтвердить авторизацию пользователя.
+        '403':
+          description: Пользователь не имеет права просматривать записи выбранной организации.
+        '404':
+          description: Организация с указанным идентификатором не найдена.
+        '500':
+          description: При обработке запроса произошла внутренняя ошибка.
+        '503':
+          description: Внутренний контур ВЭБ.РФ временно недоступен.
+
+  /api/subparticipation/deals/{dealId}/history:
+    get:
+      tags:
+        - Subparticipation
+      operationId: getParticipationHistory
+      summary: Получение истории сделки субучастия
+      description: >-
+        Возвращает проект, все транши и историю выбранной сделки по всем этапам процесса. Содержимое
+        связанных файлов в ответ не включается и загружается существующим методом по fileId.
+      parameters:
+        - name: dealId
+          in: path
+          required: true
+          description: Идентификатор сделки субучастия, для которой запрашивается история.
+          schema:
+            type: string
+          example: participation-123
+      responses:
+        '200':
+          description: История сделки успешно получена.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ParticipationHistoryResponse'
+              example:
+                projectName: Строительство индустриального парка
+                tranches:
+                  - trancheId: tranche-1
+                    trancheType: Транш А
+                  - trancheId: tranche-2
+                    trancheType: Транш Б
+                events:
+                  - dateTime: "2026-09-21T12:00:00"
+                    action: Заявление направлено
+                    fileId: file-123
+        '400':
+          description: participationId передан в некорректном формате.
+        '401':
+          description: Не удалось подтвердить авторизацию пользователя.
+        '403':
+          description: Пользователь не имеет права просматривать выбранную сделку.
+        '404':
+          description: Сделка с указанным participationId не найдена.
+        '500':
+          description: При обработке запроса произошла непредвиденная внутренняя ошибка.
+        '503':
+          description: Операция временно не может быть выполнена.
+
+  /api/subparticipation/deals/{dealId}/indicative-request:
+    get:
+      tags:
+        - Subparticipation
+      operationId: getIndicativeRequestCard
+      summary: Получение карточки заявления на предоставление индикативных условий
+      description: >-
+        Возвращает карточку заявления на этапе INDICATIVE_REQUEST с данными всех включённых в него
+        траншей и единым PDF-файлом. Карточка открывается для просмотра, а доступные действия
+        определяются актуальным статусом заявления.
+      parameters:
+        - name: dealId
+          in: path
+          required: true
+          description: Идентификатор сделки субучастия, для которой запрашивается карточка заявления.
+          schema:
+            type: string
+          example: deal-123
+      responses:
+        '200':
+          description: Карточка заявления успешно получена.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IndicativeRequestCardResponse'
+              example:
+                requestNumber: IND-123
+                status: INDICATIVE_REQUEST_SUBMITTED
+                projectName: Строительство индустриального парка
+                tranches:
+                  - trancheId: tranche-1
+                    trancheName: Транш А
+                    currentDebt: 300000000000
+                    indicativeRate: "16,5% годовых"
+                    financingTerm: 36
+                    minimumParticipationAmount: 250000
+                    availableParticipationAmount: 30000000
+                    participationAmount: 10000000
+                  - trancheId: tranche-2
+                    trancheName: Транш Б
+                    currentDebt: 200000000000
+                    indicativeRate: "15,8% годовых"
+                    financingTerm: 24
+                    minimumParticipationAmount: 250000
+                    availableParticipationAmount: 25000000
+                    participationAmount: 15000000
+                fileId: file-123
+        '400':
+          description: participationId передан в некорректном формате.
+        '401':
+          description: Не удалось подтвердить авторизацию пользователя.
+        '403':
+          description: Пользователь не имеет права просматривать выбранную сделку.
+        '404':
+          description: Сделка или заявление не найдены.
+        '409':
+          description: Текущий этап сделки не соответствует этапу INDICATIVE_REQUEST.
+        '500':
+          description: При обработке запроса произошла непредвиденная внутренняя ошибка.
+        '503':
+          description: Операция временно не может быть выполнена.
+
+    delete:
+      tags:
+        - Subparticipation
+      operationId: withdrawIndicativeRequest
+      summary: Отзыв заявления на предоставление индикативных условий
+      description: >-
+        Отзывает заявление в статусе INDICATIVE_REQUEST_SUBMITTED. После успешной операции заявление
+        получает статус INDICATIVE_REQUEST_DECLINED, во внутреннем контуре фиксируются дата и время
+        отзыва, а FE повторно запрашивает карточку заявления.
+      parameters:
+        - name: dealId
+          in: path
+          required: true
+          description: Идентификатор сделки субучастия, заявление по которой требуется отозвать.
+          schema:
+            type: string
+          example: deal-123
+      responses:
+        '200':
+          description: Заявление успешно отозвано; тело ответа отсутствует.
+        '400':
+          description: Передан некорректный dealId.
+        '401':
+          description: Пользователь не авторизован.
+        '403':
+          description: У пользователя отсутствуют полномочия на отзыв заявления.
+        '404':
+          description: Сделка или заявление по указанному dealId не найдены.
+        '409':
+          description: Текущий статус заявления не допускает отзыв либо заявление уже отозвано.
+        '500':
+          description: Внутренняя ошибка backend системы «Мой ВЭБ.РФ».
+        '502':
+          description: Получена ошибка при обращении через ИШД во внутренний контур ВЭБ.РФ.
+        '503':
+          description: ИШД или внутренний контур ВЭБ.РФ временно недоступен.
+
+  /api/subparticipation/deals/{dealId}/indicative-terms:
+    get:
+      tags:
+        - Subparticipation
+      operationId: getIndicativeTermsCard
+      summary: Получение карточки индикативных условий
+      description: >-
+        Возвращает карточку на этапе INDICATIVE_TERMS для предоставленных, отозванных или отклонённых
+        индикативных условий и список доступных для скачивания файлов.
+      parameters:
+        - name: dealId
+          in: path
+          required: true
+          description: Идентификатор сделки субучастия.
+          schema:
+            type: string
+          example: participation-123
+      responses:
+        '200':
+          description: Карточка индикативных условий успешно получена.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IndicativeTermsCardResponse'
+              example:
+                status: INDICATIVE_TERMS_PROVIDED
+                files:
+                  - fileId: file-123
+                    fileName: Индикативные условия.pdf
+        '400':
+          description: Передан некорректный dealId.
+        '401':
+          description: Пользователь не авторизован.
+        '403':
+          description: У пользователя отсутствуют полномочия на просмотр сделки.
+        '404':
+          description: Сделка или индикативные условия по указанному dealId не найдены.
+        '500':
+          description: Внутренняя ошибка backend системы «Мой ВЭБ.РФ».
+        '502':
+          description: Получена ошибка при обращении через ИШД во внутренний контур ВЭБ.РФ.
+        '503':
+          description: ИШД или внутренний контур ВЭБ.РФ временно недоступен.
+
+  /api/subparticipation/deals/{dealId}/indicative-terms/decision:
+    post:
+      tags:
+        - Subparticipation
+      operationId: decideIndicativeTerms
+      summary: Принятие решения по индикативным условиям
+      description: >-
+        Передаёт решение пользователя по условиям в статусе INDICATIVE_TERMS_PROVIDED: запросить
+        формирование проекта предложения либо отклонить индикативные условия.
+      parameters:
+        - name: dealId
+          in: path
+          required: true
+          description: Идентификатор сделки субучастия.
+          schema:
+            type: string
+          example: deal-123
+      requestBody:
+        required: true
+        description: Решение пользователя по предоставленным индикативным условиям.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IndicativeTermsDecisionRequest'
+            example:
+              decision: REQUEST_PROPOSAL
+      responses:
+        '200':
+          description: Решение по индикативным условиям успешно принято; тело ответа отсутствует.
+        '400':
+          description: Передан некорректный dealId или недопустимое значение decision.
+        '401':
+          description: Пользователь не авторизован.
+        '403':
+          description: У пользователя отсутствуют полномочия на принятие решения по условиям.
+        '404':
+          description: Сделка или индикативные условия по указанному dealId не найдены.
+        '409':
+          description: Актуальный статус индикативных условий не допускает выполнение операции.
+        '500':
+          description: Внутренняя ошибка backend системы «Мой ВЭБ.РФ».
+        '502':
+          description: Получена ошибка при обращении через ИШД во внутренний контур ВЭБ.РФ.
+        '503':
+          description: ИШД или внутренний контур ВЭБ.РФ временно недоступен.
 
 components:
-  responses:
-    '400BadRequest':
-      description: Запрос не соответствует установленному контракту
-      content:
-        application/json:
-          schema:
-            $ref: '#/components/schemas/ErrorResponse'
-    '401Unauthorized':
-      description: Не удалось подтвердить авторизацию Пользователя / межсистемную авторизацию
-      content:
-        application/json:
-          schema:
-            $ref: '#/components/schemas/ErrorResponse'
-    '403Forbidden':
-      description: Отсутствуют права на выполнение операции
-      content:
-        application/json:
-          schema:
-            $ref: '#/components/schemas/ErrorResponse'
-    '404NotFound':
-      description: Запрашиваемый ресурс или организация не найдены
-      content:
-        application/json:
-          schema:
-            $ref: '#/components/schemas/ErrorResponse'
-    '409Conflict':
-      description: Запрос соответствует контракту, но противоречит текущему состоянию данных
-      content:
-        application/json:
-          schema:
-            $ref: '#/components/schemas/ErrorResponse'
-    '500InternalServerError':
-      description: При обработке запроса произошла непредвиденная внутренняя ошибка
-      content:
-        application/json:
-          schema:
-            $ref: '#/components/schemas/ErrorResponse'
-    '503ServiceUnavailable':
-      description: ИШД временно не может обработать запрос
-      content:
-        application/json:
-          schema:
-            $ref: '#/components/schemas/ErrorResponse'
-
   schemas:
-    AccessContextResponse:
-      type: object
-      required:
-        - scenario
-      properties:
-        scenario:
-          type: string
-          enum:
-            - PREREQUISITES_REQUIRED
-            - APPLICATION_REGISTRY
-            - WORKSPACE
-          description: Рассчитанный стартовый сценарий
-        prerequisites:
-          type: array
-          description: Перечень обязательных предусловий (Только для PREREQUISITES_REQUIRED)
-          items:
-            $ref: '#/components/schemas/PrerequisiteItem'
+    PrerequisiteCode:
+      type: string
+      description: Код обязательного предусловия подключения организации.
+      enum:
+        - CONFIDENTIALITY
+        - FPF
+        - KYC
 
-    PrerequisiteItem:
+    Prerequisite:
       type: object
+      description: Обязательное предусловие подключения организации и его актуальный статус.
       required:
         - code
         - status
       properties:
         code:
+          description: Код обязательного предусловия подключения организации.
           type: string
           enum:
             - CONFIDENTIALITY
             - FPF
             - KYC
-          description: Код предусловия
         status:
+          description: Актуальное состояние обязательного предусловия.
           type: string
           enum:
             - NOT_COMPLETED
             - REQUEST_SENT
             - COMPLETED
-          description: Текущее состояние предусловия
 
-    PartnerSubparticipationResponse:
+    AccessContextResponse:
       type: object
+      description: Контекст Платформы и рассчитанный стартовый сценарий.
       required:
-        - subparticipation
+        - scenario
       properties:
-        subparticipation:
-          $ref: '#/components/schemas/PartnerSubparticipationDetails'
-
-    PartnerSubparticipationDetails:
-      type: object
-      required:
-        - hasWorkspaceAccess
-        - prerequisites
-      properties:
-        hasWorkspaceAccess:
-          type: boolean
-          description: |
-            Признак подключения организации к Платформе субучастия:
-            * true - организация подключена;
-            * false - организация не подключена.
+        scenario:
+          description: Рассчитанный backend стартовый сценарий Платформы субучастия.
+          type: string
+          enum:
+            - PREREQUISITES_REQUIRED
+            - APPLICATION_REGISTRY
+            - WORKSPACE
         prerequisites:
           type: array
-          description: Перечень обязательных предусловий подключения организации и их актуальных статусов
+          description: >-
+            Перечень обязательных предусловий и их актуальных статусов. Передаётся только для
+            сценария PREREQUISITES_REQUIRED и отсутствует для остальных сценариев.
           items:
-            $ref: '#/components/schemas/PrerequisiteItem'
+            $ref: '#/components/schemas/Prerequisite'
 
-    ConnectionApplicationsResponse:
+    ConnectionApplication:
       type: object
-      required:
-        - canCreateApplication
-        - applications
-      properties:
-        canCreateApplication:
-          type: boolean
-          description: |
-            Признак доступности кнопки создания нового заявления:
-            * true - все заявления в окончательных статусах или отсутствуют;
-            * false - имеется хотя бы 1 активное заявление.
-        applications:
-          type: array
-          description: Массив заявлений выбранной организации (может быть пустым)
-          items:
-            $ref: '#/components/schemas/ApplicationRegistryItem'
-
-    ApplicationRegistryItem:
-      type: object
+      description: Заявление выбранной организации на подключение к Платформе.
       required:
         - id
         - date
@@ -1222,94 +1661,110 @@ components:
       properties:
         id:
           type: string
-          description: Идентификатор заявления
+          description: Идентификатор заявления.
+          example: application-123
         number:
           type: string
-          description: Номер заявления. Может отсутствовать, если номер ещё не присвоен
+          description: Номер заявления; отсутствует, если номер ещё не присвоен.
+          example: "1234"
         date:
           type: string
-          description: Дата создания заявления в формате ДД.ММ.ГГГГ
+          description: Дата создания заявления в формате ДД.ММ.ГГГГ.
+          pattern: '^(0[1-9]|[12][0-9]|3[01])\.(0[1-9]|1[0-2])\.[0-9]{4}$'
+          example: 31.08.2026
         status:
           type: string
-          description: |
-            Текущий статус заявления:
-            * DRAFT — Черновик
-            * SUBMITTED — Отправлено
-            * IN_REVIEW — На рассмотрении
-            * WITHDRAWN — Отозвано
-            * REJECTED — Отклонено
-            * APPROVED — Доступ предоставлен
-          enum:
-            - DRAFT
-            - SUBMITTED
-            - IN_REVIEW
-            - WITHDRAWN
-            - REJECTED
-            - APPROVED
+          description: Текущий статус заявления.
+          example: IN_REVIEW
 
-    IshdConnectionApplicationsResponse:
+    ConnectionApplicationsResponse:
       type: object
+      description: Полный реестр заявлений выбранной организации и признак возможности создать новое заявление.
       required:
+        - canCreateApplication
         - applications
-        - counts
       properties:
+        canCreateApplication:
+          type: boolean
+          description: >-
+            Признак доступности создания заявления: true, если заявления отсутствуют либо все они
+            находятся в статусах WITHDRAWN, REJECTED или APPROVED; false, если имеется хотя бы одно
+            заявление в статусе DRAFT, SUBMITTED или IN_REVIEW.
         applications:
           type: array
-          description: Массив заявлений выбранной организации. Если заявления отсутствуют, возвращается пустой массив
+          description: Массив заявлений выбранной организации; при отсутствии заявлений возвращается пустой массив.
           items:
-            $ref: '#/components/schemas/ApplicationRegistryItem'
-        counts:
-          $ref: '#/components/schemas/ApplicationCounts'
+            $ref: '#/components/schemas/ConnectionApplication'
 
-    ApplicationCounts:
+    AvailableConnectionUser:
       type: object
+      description: Сотрудник выбранной организации, доступный для включения в заявление.
       required:
-        - active
-        - completed
-        - drafts
+        - id
+        - role
+        - fullName
+        - isInitiator
       properties:
-        active:
-          type: integer
-          description: Количество заявлений на вкладке ACTIVE (статусы SUBMITTED, IN_REVIEW)
-        completed:
-          type: integer
-          description: Количество заявлений на вкладке COMPLETED (статусы WITHDRAWN, REJECTED, APPROVED)
-        drafts:
-          type: integer
-          description: Количество заявлений на вкладке DRAFTS (статус DRAFT)
-
-    PrerequisiteRequest:
-      type: object
-      required:
-        - partnerId
-        - prerequisiteCodes
-      properties:
-        partnerId:
+        id:
           type: string
-          description: Идентификатор организации, от имени которой Пользователь работает в текущем сеансе
-        prerequisiteCodes:
-          type: array
-          description: Массив кодов невыполненных предусловий, по которым направляется запрос
-          items:
-            type: string
-            enum:
-              - CONFIDENTIALITY
-              - FPF
-              - KYC
+          description: Уникальный идентификатор сотрудника.
+          example: user-123
+        role:
+          type: string
+          description: Код роли сотрудника согласно действующей ролевой модели.
+          example: EMPLOYEE
+        fullName:
+          type: string
+          description: Фамилия, имя и отчество сотрудника.
+          example: Петров Пётр Петрович
+        position:
+          type: string
+          description: Должность сотрудника; поле может отсутствовать.
+          example: Главный специалист
+        phone:
+          type: string
+          description: Номер телефона сотрудника; поле может отсутствовать.
+          example: "+7 900 000-00-00"
+        email:
+          type: string
+          description: Адрес электронной почты сотрудника; поле может отсутствовать.
+          example: user@example.com
+        isInitiator:
+          type: boolean
+          description: >-
+            Признак совпадения сотрудника с текущим пользователем. Для инициатора FE устанавливает
+            флажок по умолчанию и запрещает его снятие.
+          example: true
 
-    PrerequisiteRequestResponse:
+    ApplicationFileType:
       type: object
+      description: Файл, отображаемый в форме нового заявления и доступный для скачивания.
       required:
-        - prerequisites
+        - id
+        - code
+        - name
+        - typeId
       properties:
-        prerequisites:
-          type: array
-          description: Перечень всех трёх обязательных предусловий для актуализации стартового экрана
-          items:
-            $ref: '#/components/schemas/PrerequisiteItem'
+        id:
+          type: string
+          description: Уникальный идентификатор файла, передаваемый при его скачивании.
+          example: file-123
+        code:
+          type: string
+          description: Код типа документа.
+          example: PROCEDURE_TERMS
+        name:
+          type: string
+          description: Наименование файла, отображаемое в форме заявления как ссылка для скачивания.
+          example: Условия порядка.pdf
+        typeId:
+          type: string
+          description: Идентификатор типа документа.
+          example: document-type-123
 
     ApplicationFormDataResponse:
       type: object
+      description: Динамические данные для отображения формы нового заявления на подключение к Платформе.
       required:
         - applicantName
         - applicantInn
@@ -1321,137 +1776,39 @@ components:
       properties:
         applicantName:
           type: string
-          description: Наименование организации для поля «От заявителя»
+          description: Наименование организации для поля «От заявителя».
+          example: АО Банк
         applicantInn:
           type: string
-          description: ИНН организации
+          description: ИНН организации.
+          example: "7700000000"
         initiatorFullName:
           type: string
-          description: ФИО текущего Пользователя для поля «Заявитель ПУСК»
+          description: Фамилия, имя и отчество текущего пользователя для поля «Заявитель ПУСК».
+          example: Иванов Иван Иванович
         applicationDate:
           type: string
-          description: Дата заявления в формате ДД.ММ.ГГГГ
+          description: Дата заявления в формате ДД.ММ.ГГГГ.
+          pattern: '^(0[1-9]|[12][0-9]|3[01])\.(0[1-9]|1[0-2])\.[0-9]{4}$'
+          example: 02.09.2026
         copy:
           type: string
-          description: Значение поля «Копия»
+          description: Значение поля «Копия» формы заявления.
+          example: ВЭБ.РФ
         availableUsers:
           type: array
-          description: Сотрудники, доступные для выбора
+          description: Сотрудники, доступные для выбора; при отсутствии возвращается пустой массив.
           items:
-            $ref: '#/components/schemas/FormAvailableUser'
+            $ref: '#/components/schemas/AvailableConnectionUser'
         fileTypes:
           type: array
-          description: Перечень файлов, отображаемых в форме заявления
+          description: Файлы, отображаемые в форме; при отсутствии возвращается пустой массив.
           items:
-            $ref: '#/components/schemas/FormFileTypeItem'
+            $ref: '#/components/schemas/ApplicationFileType'
 
-    FormAvailableUser:
+    ConnectionApplicationConfirmations:
       type: object
-      required:
-        - id
-        - role
-        - fullName
-        - isInitiator
-      properties:
-        id:
-          type: string
-          description: Идентификатор сотрудника
-        role:
-          type: string
-          description: Код роли сотрудника согласно действующей ролевой модели
-        fullName:
-          type: string
-          description: ФИО сотрудника
-        position:
-          type: string
-          description: Должность сотрудника
-        phone:
-          type: string
-          description: Номер телефона сотрудника
-        email:
-          type: string
-          description: Адрес электронной почты сотрудника
-        isInitiator:
-          type: boolean
-          description: Признак того, что сотрудник является инициатором заявления (true блокирует чекбокс на FE)
-
-    FormFileTypeItem:
-      type: object
-      required:
-        - id
-        - code
-        - name
-        - typeId
-      properties:
-        id:
-          type: string
-          description: Уникальный идентификатор файла. Передаётся в запросе на скачивание
-        code:
-          type: string
-          description: Код типа документа
-        name:
-          type: string
-          description: Наименование файла, отображаемое в форме заявления в виде ссылки
-        typeId:
-          type: string
-          description: Идентификатор типа
-
-    EligibleUsersResponse:
-      type: object
-      required:
-        - eligibleUsers
-      properties:
-        eligibleUsers:
-          type: array
-          description: Пользователи организации, которым не предоставлен доступ к Платформе
-          items:
-            $ref: '#/components/schemas/EligibleUserItem'
-
-    EligibleUserItem:
-      type: object
-      required:
-        - id
-        - role
-        - fullName
-      properties:
-        id:
-          type: string
-          description: Идентификатор пользователя
-        role:
-          type: string
-          description: Код роли пользователя
-        fullName:
-          type: string
-          description: ФИО пользователя
-        position:
-          type: string
-          description: Должность пользователя
-        phone:
-          type: string
-          description: Номер телефона пользователя
-        email:
-          type: string
-          description: Адрес электронной почты пользователя
-
-    ApplicationSaveRequest:
-      type: object
-      required:
-        - userIds
-        - confirmations
-      properties:
-        userIds:
-          type: array
-          description: Идентификаторы пользователей, выбранных для подключения к Платформе (для пустого черновика допускается пустой массив)
-          items:
-            type: string
-        confirmations:
-          description: Признаки подтверждения, отображаемые в форме заявления
-          allOf:
-            - $ref: '#/components/schemas/ApplicationConfirmations'
-
-
-    ApplicationConfirmations:
-      type: object
+      description: Признаки подтверждений, отображаемых на первом шаге заявления.
       required:
         - rulesAccepted
         - bankRequirementsMet
@@ -1462,84 +1819,90 @@ components:
       properties:
         rulesAccepted:
           type: boolean
-          description: Признак ознакомления Заявителя ПУСК с условиями Порядка и согласия с ними
+          description: Признак ознакомления Заявителя ПУСК с условиями Порядка и согласия с ними.
         bankRequirementsMet:
           type: boolean
-          description: Признак подтверждения наличия у Заявителя ПУСК банковской лицензии и подключения к КИС
+          description: >-
+            Признак наличия у Заявителя ПУСК банковской лицензии и подключения к КИС «Мой ВЭБ.РФ»
+            в качестве Участника электронного взаимодействия.
         hasFpfAgreement:
           type: boolean
-          description: Признак подтверждения того, что Заявитель ПУСК является стороной соглашения ФПФ
+          description: >-
+            Признак того, что Заявитель ПУСК является стороной соглашения об участии в программе
+            «Фабрика проектного финансирования».
         hasConfidentialityAgreement:
           type: boolean
-          description: Признак подтверждения заключения соглашения, предусматривающего обеспечение конфиденциальности
+          description: >-
+            Признак заключения соглашения, предусматривающего конфиденциальность при взаимодействии
+            на Платформе.
         identificationCompleted:
           type: boolean
-          description: Признак завершения идентификации Заявителя ПУСК, его представителей и бенефициаров
+          description: >-
+            Признак завершения идентификации Заявителя ПУСК, его представителей, выгодоприобретателей
+            и бенефициарных владельцев.
         personalDataRequirementsMet:
           type: boolean
-          description: Признак подтверждения наличия правовых оснований для обработки персональных данных работников
+          description: >-
+            Признак наличия правовых оснований для обработки персональных данных подключаемых
+            работников и их уведомления о такой обработке ВЭБ.РФ.
 
-    ApplicationCreateResponse:
+    ConnectionApplicationDraftRequest:
       type: object
+      description: Данные первого шага создаваемого или изменяемого черновика заявления.
       required:
-        - applicationId
+        - userIds
+        - confirmations
       properties:
-        applicationId:
-          type: string
-          description: Уникальный идентификатор созданного заявления
-    ApplicationDetailsFeResponse:
-      type: object
-      required:
-        - applicationId
-        - date
-        - status
-        - applicationData
-        - documents
-      properties:
-        applicationId:
-          type: string
-          description: Уникальный идентификатор заявления
-        number:
-          type: string
-          description: Номер заявления. Может отсутствовать, если номер заявлению ещё не присвоен.
-        date:
-          type: string
-          description: Дата заявления в формате ДД.ММ.ГГГГ
-        status:
-          type: string
-          description: Актуальный статус заявления
-          enum:
-            - DRAFT
-            - SUBMITTED
-            - IN_REVIEW
-            - WITHDRAWN
-            - REJECTED
-            - APPROVED
-        applicationData:
-          $ref: '#/components/schemas/ApplicationDataBlock'
-        documents:
+        userIds:
           type: array
-          description: Актуальные документы заявления. При отсутствии документов передаётся пустой массив.
+          description: >-
+            Идентификаторы пользователей, выбранных для подключения к Платформе. При сохранении
+            незаполненного черновика допускается пустой массив.
           items:
-            $ref: '#/components/schemas/ApplicationDocumentItem'
+            type: string
+            description: Идентификатор подключаемого пользователя.
+        confirmations:
+          description: >-
+            Набор обязательных полей подтверждения; при сохранении черновика их значения могут быть false.
+          allOf:
+            - $ref: '#/components/schemas/ConnectionApplicationConfirmations'
 
-    ApplicationDataBlock:
+    CreateConnectionApplicationResponse:
       type: object
+      description: Результат создания нового заявления в статусе DRAFT.
+      required:
+        - applicationId
+      properties:
+        applicationId:
+          type: string
+          description: >-
+            Уникальный идентификатор созданного заявления для последующего обновления, работы с
+            документами и направления.
+          example: application-123
+
+    ConnectionApplicationData:
+      type: object
+      description: Сохранённые данные первого шага заявления.
       required:
         - userIds
       properties:
         userIds:
           type: array
-          description: Идентификаторы пользователей, выбранных для подключения к Платформе
+          description: >-
+            Идентификаторы пользователей, выбранных для подключения к Платформе; массив может быть пустым.
           items:
             type: string
+            description: Идентификатор выбранного пользователя.
         confirmations:
-          description: Сохранённые значения признаков подтверждения (обязательно только при status = DRAFT)
+          description: >-
+            Сохранённые подтверждения. Обязательно возвращаются для статуса DRAFT и отсутствуют,
+            если статус заявления отличается от DRAFT.
           allOf:
-            - $ref: '#/components/schemas/ApplicationConfirmations'
+            - $ref: '#/components/schemas/ConnectionApplicationConfirmations'
 
-    ApplicationDocumentItem:
+    ApplicationDocument:
       type: object
+      description: Метаданные актуального документа заявления без содержимого файла.
       required:
         - id
         - name
@@ -1549,39 +1912,53 @@ components:
       properties:
         id:
           type: string
-          description: Уникальный идентификатор документа
+          description: Уникальный идентификатор документа.
+          example: document-123
         name:
           type: string
-          description: Наименование документа
+          description: Наименование документа.
+          example: application.pdf
         type:
           type: string
-          description: Тип документа (например, «Заявление» для системных файлов)
+          description: Тип документа, используемый для определения системных документов типа «Заявление».
+          example: Заявление
         format:
           type: string
-          description: Формат документа (например, XML или PDF)
+          description: Формат документа, например XML или PDF.
+          example: PDF
         status:
           type: string
-          description: Актуальный статус документа в соответствии с файловым механизмом
+          description: >-
+            Актуальный статус документа по существующему механизму работы с документами системы
+            «Мой ВЭБ.РФ»; перечень технических значений исходным описанием не задан.
+          example: SIGNED
 
-    ApplicationDetailsIshdResponse:
+    ConnectionApplicationDetailsResponse:
       type: object
+      description: Данные ранее созданного заявления и метаданные его актуальных документов.
       required:
         - applicationId
         - date
         - status
         - applicationData
+        - documents
       properties:
         applicationId:
           type: string
-          description: Уникальный идентификатор заявления
+          description: Уникальный идентификатор заявления.
+          example: application-123
         number:
           type: string
-          description: Номер заявления. Может отсутствовать.
+          description: Номер заявления; может отсутствовать, если ещё не присвоен.
+          example: "1234"
         date:
           type: string
-          description: Дата заявления
+          description: Дата заявления в формате ДД.ММ.ГГГГ.
+          pattern: '^(0[1-9]|[12][0-9]|3[01])\.(0[1-9]|1[0-2])\.[0-9]{4}$'
+          example: 02.09.2026
         status:
           type: string
+          description: Актуальный статус заявления.
           enum:
             - DRAFT
             - SUBMITTED
@@ -1590,33 +1967,47 @@ components:
             - REJECTED
             - APPROVED
         applicationData:
-          type: object
-          required:
-            - userIds
-            - confirmations
-          properties:
-            userIds:
-              type: array
-              items:
-                type: string
-            confirmations:
-              description: Сохранённые значения подтверждений
-              allOf:
-                - $ref: '#/components/schemas/ApplicationConfirmations'
-
-    ProjectsListResponse:
-      type: object
-      required:
-        - projects
-      properties:
-        projects:
+          description: Сохранённые данные первого шага заявления.
+          allOf:
+            - $ref: '#/components/schemas/ConnectionApplicationData'
+        documents:
           type: array
-          description: Массив инвестиционных проектов, доступных организации по чек-листу (может быть пустым)
+          description: Актуальные документы заявления; при отсутствии документов возвращается пустой массив.
           items:
-            $ref: '#/components/schemas/ProjectRegistryItem'
+            $ref: '#/components/schemas/ApplicationDocument'
 
-    ProjectRegistryItem:
+    PrerequisiteRequest:
       type: object
+      description: Запрос на выполнение обязательных предусловий выбранной организации.
+      required:
+        - partnerId
+        - prerequisiteCodes
+      properties:
+        partnerId:
+          type: string
+          description: Идентификатор организации, от имени которой пользователь работает в текущем сеансе.
+        prerequisiteCodes:
+          type: array
+          minItems: 1
+          description: Коды невыполненных предусловий со статусом NOT_COMPLETED, по которым направляется запрос.
+          items:
+            $ref: '#/components/schemas/PrerequisiteCode'
+
+    PrerequisitesResponse:
+      type: object
+      description: Актуальные статусы всех обязательных предусловий выбранной организации.
+      required:
+        - prerequisites
+      properties:
+        prerequisites:
+          type: array
+          description: Перечень всех обязательных предусловий, включая не указанные в исходном запросе.
+          items:
+            $ref: '#/components/schemas/Prerequisite'
+
+    ProjectSummary:
+      type: object
+      description: Краткие сведения о проекте в списке проектов.
       required:
         - id
         - name
@@ -1625,13 +2016,15 @@ components:
       properties:
         id:
           type: string
-          description: Идентификатор записи проекта в системе GreenData
+          description: Идентификатор записи проекта в системе GreenData.
+          example: "101"
         name:
           type: string
-          description: Наименование инвестиционного проекта
+          description: Наименование проекта.
+          example: Строительство индустриального парка
         status:
           type: string
-          description: Текущий статус доступности проекта для субучастия
+          description: Текущий статус доступности проекта.
           enum:
             - AVAILABLE
             - UNAVAILABLE
@@ -1639,10 +2032,56 @@ components:
             - PROVIDED
         description:
           type: string
-          description: Краткое описание проекта
+          description: Описание проекта.
+
+    ProjectsResponse:
+      type: object
+      description: Проекты, доступные выбранной организации по результатам обработки чек-листа.
+      properties:
+        projects:
+          type: array
+          description: Массив проектов; при отсутствии доступных проектов возвращается пустой массив.
+          items:
+            $ref: '#/components/schemas/ProjectSummary'
+
+    ProjectTrancheSummary:
+      type: object
+      description: Краткие сведения о доступном транше проекта.
+      required:
+        - id
+        - name
+        - amount
+        - interestRate
+        - loanTerm
+        - currentDebt
+        - status
+      properties:
+        id:
+          type: string
+          description: Идентификатор транша.
+        name:
+          type: string
+          description: Наименование транша.
+        amount:
+          type: number
+          description: Объём транша.
+        interestRate:
+          type: number
+          description: Процентная ставка по траншу.
+        loanTerm:
+          type: integer
+          format: int32
+          description: Срок кредита по траншу в месяцах.
+        currentDebt:
+          type: number
+          description: Сумма задолженности на текущую дату.
+        status:
+          type: string
+          description: Текущий статус транша.
 
     ProjectDetailsResponse:
       type: object
+      description: Основные сведения, ключевые показатели и транши выбранного проекта.
       required:
         - id
         - name
@@ -1668,117 +2107,88 @@ components:
       properties:
         id:
           type: string
-          description: Идентификатор проекта
+          description: Идентификатор проекта.
         name:
           type: string
-          description: Наименование проекта
+          description: Наименование проекта.
         status:
           type: string
-          description: Текущий статус проекта
+          description: Текущий статус проекта.
         description:
           type: string
-          description: Полное текстовое описание проекта
+          description: Описание проекта.
         totalCost:
           type: number
-          description: Общая сметная стоимость проекта
+          description: Общая стоимость проекта.
         currency:
           type: string
-          description: Валюта общей стоимости проекта (например, RUB, CNY)
+          description: Валюта общей стоимости проекта.
         fundingPeriod:
           type: integer
-          description: Срок инвестиционного финансирования в месяцах
+          format: int32
+          description: Срок финансирования в месяцах.
         loanAmount:
           type: number
-          description: Общая сумма предоставляемого кредита
+          description: Сумма кредита.
         projectType:
           type: string
-          description: Вид инвестиционного проекта
+          description: Вид проекта.
         industry:
           type: string
-          description: Отрасль реализации проекта согласно меморандуму
+          description: Отрасль по меморандуму.
         location:
           type: string
-          description: Географическое место реализации проекта
+          description: Место реализации проекта.
         beneficiary:
           type: string
-          description: Конечный бенефициар проекта
+          description: Конечный бенефициар проекта.
         startDate:
           type: string
           format: date
-          description: Дата заключения кредитного соглашения (ГГГГ-ММ-ДД)
+          description: Дата заключения.
         endDate:
           type: string
           format: date
-          description: Дата окончания кредитования (ГГГГ-ММ-ДД)
+          description: Дата окончания.
         participants:
           type: array
-          description: Перечень участников синдиката/проекта
+          description: Перечень участников проекта.
           items:
             type: string
+            description: Наименование участника проекта.
         interestRate:
           type: number
-          description: Базовая процентная ставка по проекту
+          description: Процентная ставка.
         economyDirection:
           type: string
-          description: Направление экономики согласно инвестиционному меморандуму
+          description: Направление экономики по меморандуму.
         borrower:
           type: string
-          description: Наименование заёмщика
+          description: Заёмщик.
         projectPhase:
           type: string
-          description: Текущая фаза реализации проекта
+          description: Фаза проекта.
         plannedCommissioningDate:
           type: string
           format: date
-          description: Планируемая дата ввода объекта в эксплуатацию
+          description: Планируемая дата ввода в эксплуатацию.
         actualCommissioningDate:
           type: string
           format: date
-          description: Фактическая дата ввода в эксплуатацию (может отсутствовать)
+          nullable: true
+          description: Фактическая дата ввода в эксплуатацию; поле может отсутствовать или иметь значение null.
         imageUrl:
           type: string
-          description: Прямая ссылка на медиа-изображение проекта
+          description: Ссылка на изображение проекта; поле может отсутствовать.
         tranches:
           type: array
-          description: Массив доступных траншей в рамках данного проекта (может быть пустым)
+          description: Доступные транши проекта; при отсутствии траншей возвращается пустой массив.
           items:
-            $ref: '#/components/schemas/ProjectTrancheBriefItem'
-
-    ProjectTrancheBriefItem:
-      type: object
-      required:
-        - id
-        - name
-        - amount
-        - interestRate
-        - loanTerm
-        - currentDebt
-        - status
-      properties:
-        id:
-          type: string
-          description: Идентификатор транша
-        name:
-          type: string
-          description: Наименование транша
-        amount:
-          type: number
-          description: Совокупный объём выделенного транша
-        interestRate:
-          type: number
-          description: Процентная ставка по данному траншу
-        loanTerm:
-          type: integer
-          description: Срок кредита по траншу в месяцах
-        currentDebt:
-          type: number
-          description: Сумма текущей задолженности на дату запроса
-        status:
-          type: string
-          description: Текущий статус транша
+            $ref: '#/components/schemas/ProjectTrancheSummary'
 
     TrancheDetailsResponse:
       type: object
+      description: Подробные сведения о выбранном транше проекта.
       required:
         - id
         - name
@@ -1799,75 +2209,82 @@ components:
       properties:
         id:
           type: string
-          description: Идентификатор записи транша в системе GreenData
+          description: Идентификатор записи транша в системе GreenData.
         name:
           type: string
-          description: Наименование транша
+          description: Наименование транша.
         status:
           type: string
-          description: Статус доступности транша к выкупу долей субучастия
+          description: Текущий статус транша.
           enum:
             - AVAILABLE
             - UNAVAILABLE
         interestRate:
           type: number
-          description: Процентная ставка по траншу
+          description: Процентная ставка.
         creditLimit:
           type: number
-          description: Общий лимит кредита по траншу
+          description: Лимит кредита по траншу.
         currency:
           type: string
-          description: Валюта транша
+          description: Валюта транша.
         loanEndDate:
           type: string
-          description: Текстовая дата окончания кредита по договору
+          description: Дата окончания кредита в формате ДД.ММ.ГГГГ.
         minimumParticipationAmount:
           type: number
-          description: Минимально допустимый порог вхождения (сумма субучастия)
+          description: Минимальная сумма участия.
         availableParticipationAmount:
           type: number
-          description: Доступный остаток объема транша для выкупа долей субучастия
+          description: Доступная для субучастия сумма.
         collateral:
           type: array
-          description: Перечень видов обеспечения и залогов по траншу
+          description: Обеспечение по траншу.
           items:
             type: string
+            description: Элемент обеспечения по траншу.
         gracePeriod:
           type: number
-          description: Льготный период по погашению основного долга (в месяцах)
+          description: Льготный период по погашению основного долга в месяцах.
         principalRepayment:
           type: string
-          description: Условия и график погашения тела основного долга
+          description: Условия погашения основного долга.
         interestPayment:
           type: string
-          description: Правила и периодичность уплаты процентов
+          description: Условия уплаты процентов.
         firstPaymentDate:
           type: string
-          description: Дата первого платежа по графику
+          description: Дата первого платежа в формате ДД.ММ.ГГГГ.
         finalRepaymentDate:
           type: string
-          description: Дата окончательного погашения транша
+          description: Дата окончательного погашения в формате ДД.ММ.ГГГГ.
         projectId:
           type: string
-          description: Идентификатор связанного инвестиционного проекта
+          description: Идентификатор связанного проекта.
 
-    ProjectDossierStructureResponse:
+    ProjectDossierAccessRequest:
       type: object
+      description: Данные запроса на предоставление организации доступа к досье выбранного проекта и целевой статус проекта.
       required:
-        - newDocumentsCount
-        - structure
+        - partnerId
+        - projectId
+        - status
       properties:
-        newDocumentsCount:
-          type: integer
-          description: Количество новых (нескачанных ранее организацией) документов в досье выбранного проекта
-        structure:
-          type: array
-          description: Дерево структуры досье из SharePoint. При отсутствии элементов возвращается пустой массив.
-          items:
-            $ref: '#/components/schemas/DossierStructureNode'
+        partnerId:
+          type: string
+          description: Идентификатор организации, от имени которой пользователь работает в текущем сеансе.
+        projectId:
+          type: string
+          description: Идентификатор проекта, к досье которого запрашивается доступ.
+        status:
+          type: string
+          description: Статус проекта, который должен отображаться после успешного запроса доступа к досье; всегда REQUESTED.
+          enum:
+            - REQUESTED
 
-    DossierStructureNode:
+    DossierStructureItem:
       type: object
+      description: Элемент дерева структуры проектного досье.
       required:
         - id
         - title
@@ -1875,83 +2292,107 @@ components:
         - children
       properties:
         id:
-          type: string
-          description: Идентификатор элемента структуры SharePoint
+          type: integer
+          description: Идентификатор элемента структуры, используемый для сопоставления элемента дерева с файлами.
         code:
           type: string
-          description: Код элемента структуры
+          description: Код элемента структуры.
         title:
           type: string
-          description: Наименование элемента структуры, отображаемое Пользователю
+          description: Наименование элемента структуры, отображаемое пользователю.
         alias:
           type: string
-          description: Псевдоним элемента структуры
+          description: Псевдоним элемента структуры.
         type:
           type: string
-          description: Тип элемента структуры (раздел, подраздел, конверт)
+          description: Тип элемента структуры.
         partner:
           type: integer
-          description: Идентификатор организации, к которой относится элемент структуры
-        date:
-          type: string
-          description: Дата конверта в формате ДД.ММ.ГГГГ. Передаётся только для элементов типа «конверт».
+          description: Идентификатор организации, к которой относится элемент структуры.
         children:
           type: array
-          description: Массив дочерних элементов папок с аналогичным составом полей
+          description: Дочерние элементы с аналогичным составом полей; для элемента без потомков возвращается пустой массив.
           items:
-            $ref: '#/components/schemas/DossierStructureNode'
+            $ref: '#/components/schemas/DossierStructureItem'
 
-    DossierDocumentFilesResponse:
+    ProjectDossierResponse:
       type: object
+      description: Структура и полный перечень файлов досье выбранного проекта.
       required:
-        - documentSetFiles
+        - structure
+        - files
       properties:
-        documentSetFiles:
+        structure:
           type: array
-          description: Массив файлов выбранного комплекта документов. Если файлы отсутствуют, возвращается пустой массив.
+          description: Дерево структуры проектного досье; при отсутствии элементов возвращается пустой массив.
           items:
-            $ref: '#/components/schemas/DossierFileItem'
+            $ref: '#/components/schemas/DossierStructureItem'
+        files:
+          type: array
+          description: Полный перечень файлов проектного досье; при отсутствии файлов возвращается пустой массив.
+          items:
+            $ref: '#/components/schemas/DossierDocumentFile'
 
-    DossierFileItem:
+    DossierDocumentFile:
       type: object
+      description: Файл проектного досье со связями с элементами структуры и признаком просмотра.
       required:
         - id
         - name
         - code
         - typeId
         - viewed
+        - other
       properties:
         id:
           type: string
-          description: Уникальный идентификатор файла в SharePoint. Используется при скачивании и фиксации просмотра.
+          description: Уникальный идентификатор файла, используемый при скачивании и фиксации факта просмотра.
         name:
           type: string
-          description: Наименование файла, отображаемое Пользователю в виде ссылки для скачивания
+          description: Наименование файла, отображаемое пользователю.
         code:
           type: string
-          description: Код типа документа
+          description: Код типа документа.
         typeId:
           type: string
-          description: Идентификатор типа файла или расширения (например, PDF, XLSX)
+          description: Идентификатор типа файла или документа.
         viewed:
           type: boolean
-          description: Признак просмотра файла организацией (true — файл ранее успешно скачивался представителями)
+          description: Признак просмотра файла представителями выбранной организации; true означает, что файл ранее был успешно скачан, false — что файл ещё не скачивался.
+        other:
+          description: Дополнительные сведения о файле, полученные в составе каталога.
+          allOf:
+            - $ref: '#/components/schemas/DossierDocumentFileOther'
 
-    DocumentViewedRequest:
+    DossierDocumentFileOther:
       type: object
+      description: Дополнительные сведения о файле, полученные в составе каталога.
+      required:
+        - structureItems
+      properties:
+        structureItems:
+          type: array
+          description: Идентификаторы элементов дерева structure, в которых должен отображаться файл; массив может содержать несколько идентификаторов.
+          items:
+            type: integer
+
+    DossierDocumentViewedRequest:
+      type: object
+      description: Данные для фиксации просмотра нового документа проектного досье.
       required:
         - partnerId
         - documentId
       properties:
         partnerId:
           type: string
-          description: Идентификатор организации, от имени которой Пользователь работает в текущем сеансе
+          description: Идентификатор организации, от имени которой пользователь работает в текущем сеансе.
         documentId:
           type: string
-          description: Уникальный идентификатор успешно скачанного документа
+          description: Уникальный идентификатор успешно скачанного документа.
 
     DossierMoreInfoRequest:
       type: object
+      description: Текстовый запрос дополнительной информации или документов по проекту.
       required:
         - partnerId
         - projectId
@@ -1959,23 +2400,675 @@ components:
       properties:
         partnerId:
           type: string
-          description: Идентификатор организации, от имени которой Пользователь направляет запрос
+          description: Идентификатор организации, от имени которой пользователь направляет запрос.
         projectId:
           type: string
-          description: Идентификатор проекта, по которому запрашивается дополнительная информация
+          description: Идентификатор проекта, по которому запрашивается дополнительная информация или документы.
         comment:
           type: string
-          description: Текст запроса на предоставление дополнительной информации. Не должен быть пустым.
+          pattern: '.*\S.*'
+          description: Текст запроса на предоставление дополнительной информации или документов; не может быть пустым или состоять только из пробельных символов.
 
-    ErrorResponse:
+    IndicativeRequestContextTranche:
       type: object
+      description: Доступный для выбора транш проекта и его актуальные финансовые параметры.
       required:
-        - code
-        - message
+        - trancheId
+        - trancheName
+        - currentDebt
+        - indicativeRate
+        - financingTerm
+        - minimumParticipationAmount
+        - availableParticipationAmount
       properties:
-        code:
+        trancheId:
           type: string
-          description: Технический код ошибки
-        message:
+          description: Идентификатор транша.
+        trancheName:
           type: string
-          description: Текстовое описание ошибки для разработчиков или пользователя
+          description: Наименование транша.
+        currentDebt:
+          type: number
+          description: Размер текущей задолженности по траншу.
+        indicativeRate:
+          type: string
+          description: Ориентировочная ставка по траншу.
+        financingTerm:
+          type: integer
+          format: int32
+          description: Срок финансирования по траншу.
+        minimumParticipationAmount:
+          type: number
+          description: Минимальная сумма участия по траншу.
+        availableParticipationAmount:
+          type: number
+          description: Доступная для субучастия сумма по траншу.
+
+    IndicativeRequestContextResponse:
+      type: object
+      description: Актуальные данные проекта и доступных траншей для заполнения заявления.
+      required:
+        - projectName
+        - tranches
+      properties:
+        projectName:
+          type: string
+          description: Наименование проекта.
+        tranches:
+          type: array
+          minItems: 1
+          description: Массив доступных для выбора траншей проекта.
+          items:
+            $ref: '#/components/schemas/IndicativeRequestContextTranche'
+
+    IndicativeRequestCreateTranche:
+      type: object
+      description: Выбранный транш и желаемая сумма участия по нему.
+      required:
+        - trancheId
+        - participationAmount
+      properties:
+        trancheId:
+          type: string
+          description: Идентификатор выбранного транша; значения в массиве не должны повторяться.
+        participationAmount:
+          type: number
+          description: >-
+            Желаемая сумма участия по траншу; должна быть не меньше минимальной и не больше доступной
+            для субучастия суммы.
+
+    IndicativeRequestCreateRequest:
+      type: object
+      description: Данные одного заявления по выбранным траншам одного проекта.
+      required:
+        - projectId
+        - tranches
+      properties:
+        projectId:
+          type: string
+          description: Идентификатор проекта, к которому относятся выбранные транши.
+        tranches:
+          type: array
+          minItems: 1
+          description: Массив выбранных траншей; должен содержать не менее одного элемента.
+          items:
+            $ref: '#/components/schemas/IndicativeRequestCreateTranche'
+
+    CreateIndicativeRequestResponse:
+      type: object
+      description: Результат создания заявления на предоставление индикативных условий.
+      required:
+        - participationId
+      properties:
+        participationId:
+          type: string
+          description: Идентификатор созданной записи в реестре сделок субучастия.
+
+    ParticipationTranche:
+      type: object
+      description: Транш, входящий в сделку субучастия.
+      required:
+        - trancheId
+        - trancheType
+        - participationAmount
+      properties:
+        trancheId:
+          type: string
+          description: Идентификатор транша.
+        trancheType:
+          type: string
+          description: Тип транша, отображаемый FE в составе перечня типов траншей сделки.
+        participationAmount:
+          type: number
+          description: Желаемая сумма участия по траншу.
+
+    ParticipationSummary:
+      type: object
+      description: Запись полного реестра процессов участия выбранной организации.
+      required:
+        - participationId
+        - number
+        - date
+        - projectName
+        - tranches
+        - stage
+        - status
+      properties:
+        participationId:
+          type: string
+          description: Идентификатор процесса участия и соответствующей ему записи реестра.
+        number:
+          type: string
+          description: Номер, отображаемый в строке реестра.
+        date:
+          type: string
+          description: Дата, отображаемая в строке реестра.
+        projectName:
+          type: string
+          description: Наименование проекта.
+        tranches:
+          type: array
+          minItems: 1
+          description: Транши, входящие в сделку; массив содержит не менее одного элемента.
+          items:
+            $ref: '#/components/schemas/ParticipationTranche'
+        stage:
+          type: string
+          description: Текущий этап процесса, определяющий метод получения карточки.
+          enum:
+            - INDICATIVE_REQUEST
+            - INDICATIVE_TERMS
+            - PROPOSAL
+            - DEAL_CONCLUSION
+        status:
+          type: string
+          description: Текущий статус процесса, определяющий состояние карточки и доступные действия.
+          enum:
+            - INDICATIVE_REQUEST_SUBMITTED
+            - INDICATIVE_REQUEST_IN_REVIEW
+            - INDICATIVE_REQUEST_DECLINED
+            - INDICATIVE_REQUEST_REJECTED
+            - INDICATIVE_TERMS_PROVIDED
+            - INDICATIVE_TERMS_REVOKED
+            - INDICATIVE_TERMS_REJECTED
+            - PROPOSAL_REQUESTED
+            - PROPOSAL_DRAFT_CREATED
+            - PROPOSAL_SUBMITTED
+            - PROPOSAL_REVISION_REQUIRED
+            - PROPOSAL_REVOKED
+            - DEAL_IN_REVIEW
+            - DEAL_REJECTED
+            - DEAL_CONCLUDED
+            - DEAL_TERMINATED
+
+    ParticipationsResponse:
+      type: object
+      description: Полный реестр процессов участия выбранной организации.
+      required:
+        - participations
+      properties:
+        participations:
+          type: array
+          description: Записи выбранной организации; при отсутствии возвращается пустой массив.
+          items:
+            $ref: '#/components/schemas/ParticipationSummary'
+
+    ParticipationHistoryTranche:
+      type: object
+      description: Транш, входящий в сделку, для которой возвращается история.
+      required:
+        - trancheId
+        - trancheType
+      properties:
+        trancheId:
+          type: string
+          description: Идентификатор транша.
+        trancheType:
+          type: string
+          description: Наименование или тип транша, отображаемый FE в составе перечня типов сделки.
+
+    ParticipationHistoryEvent:
+      type: object
+      description: Событие истории сделки субучастия.
+      required:
+        - dateTime
+        - action
+      properties:
+        dateTime:
+          type: string
+          description: Дата и время события.
+        action:
+          type: string
+          description: Текст действия или события, отображаемый в истории сделки.
+        fileId:
+          type: string
+          description: Идентификатор связанного файла; передаётся, если документ доступен для скачивания.
+
+    ParticipationHistoryResponse:
+      type: object
+      description: История выбранной сделки субучастия по всем этапам процесса.
+      required:
+        - projectName
+        - tranches
+        - events
+      properties:
+        projectName:
+          type: string
+          description: Наименование проекта.
+        tranches:
+          type: array
+          minItems: 1
+          description: Массив траншей, входящих в сделку; содержит не менее одного элемента.
+          items:
+            $ref: '#/components/schemas/ParticipationHistoryTranche'
+        events:
+          type: array
+          description: События истории сделки; при отсутствии возвращается пустой массив.
+          items:
+            $ref: '#/components/schemas/ParticipationHistoryEvent'
+
+    IndicativeRequestCardTranche:
+      type: object
+      description: Данные транша, включённого в заявление на предоставление индикативных условий.
+      required:
+        - trancheId
+        - trancheName
+        - currentDebt
+        - indicativeRate
+        - financingTerm
+        - minimumParticipationAmount
+        - availableParticipationAmount
+        - participationAmount
+      properties:
+        trancheId:
+          type: string
+          description: Идентификатор транша.
+        trancheName:
+          type: string
+          description: Наименование или тип транша.
+        currentDebt:
+          type: number
+          description: Размер текущей задолженности по траншу.
+        indicativeRate:
+          type: string
+          description: Ориентировочная процентная ставка по траншу.
+        financingTerm:
+          type: integer
+          format: int32
+          description: Срок финансирования по траншу в месяцах.
+        minimumParticipationAmount:
+          type: number
+          description: Минимальная сумма участия по траншу.
+        availableParticipationAmount:
+          type: number
+          description: Доступная для субучастия сумма по траншу.
+        participationAmount:
+          type: number
+          description: Желаемая сумма участия, указанная пользователем для транша.
+
+    IndicativeRequestCardResponse:
+      type: object
+      description: Карточка заявления на предоставление индикативных условий.
+      required:
+        - requestNumber
+        - status
+        - projectName
+        - tranches
+        - fileId
+      properties:
+        requestNumber:
+          type: string
+          description: Номер заявления на предоставление индикативных условий.
+        status:
+          type: string
+          description: Текущий технический статус заявления.
+          enum:
+            - INDICATIVE_REQUEST_SUBMITTED
+            - INDICATIVE_REQUEST_IN_REVIEW
+            - INDICATIVE_REQUEST_DECLINED
+            - INDICATIVE_REQUEST_REJECTED
+        projectName:
+          type: string
+          description: Наименование проекта.
+        tranches:
+          type: array
+          minItems: 1
+          description: Перечень траншей, включённых в заявление; содержит не менее одного элемента.
+          items:
+            $ref: '#/components/schemas/IndicativeRequestCardTranche'
+        withdrawalDate:
+          type: string
+          format: date-time
+          description: Дата и время отзыва; передаётся только для статуса INDICATIVE_REQUEST_DECLINED.
+        fileId:
+          type: string
+          description: Идентификатор единого PDF-файла заявления для скачивания существующим механизмом.
+
+    IndicativeTermsFile:
+      type: object
+      description: Файл предоставленных индикативных условий.
+      required:
+        - fileId
+        - fileName
+      properties:
+        fileId:
+          type: string
+          description: Идентификатор файла, используемый для скачивания.
+        fileName:
+          type: string
+          description: Наименование файла, отображаемое в карточке.
+
+    IndicativeTermsCardResponse:
+      type: object
+      description: Карточка предоставленных индикативных условий.
+      required:
+        - status
+        - files
+      properties:
+        status:
+          type: string
+          description: Текущий технический статус индикативных условий.
+          enum:
+            - INDICATIVE_TERMS_PROVIDED
+            - INDICATIVE_TERMS_REVOKED
+            - INDICATIVE_TERMS_REJECTED
+        files:
+          type: array
+          description: Перечень файлов с предоставленными индикативными условиями.
+          items:
+            $ref: '#/components/schemas/IndicativeTermsFile'
+
+    IndicativeTermsDecisionRequest:
+      type: object
+      description: Решение пользователя по предоставленным индикативным условиям.
+      required:
+        - decision
+      properties:
+        decision:
+          type: string
+          description: Запрос формирования проекта предложения либо отклонение индикативных условий.
+          enum:
+            - REQUEST_PROPOSAL
+            - REJECT
+
+    ChecklistSummary:
+      type: object
+      description: Краткие сведения о чек-листе в реестре выбранной организации.
+      required:
+        - id
+        - number
+        - date
+        - priorityIndustries
+        - minimumParticipationAmount
+        - status
+      properties:
+        id:
+          type: string
+          description: Уникальный идентификатор чек-листа.
+          example: checklist-123
+        number:
+          type: string
+          nullable: true
+          description: Номер чек-листа; для чек-листа в статусе DRAFT возвращается null.
+          example: null
+        date:
+          type: string
+          nullable: true
+          description: >-
+            Дата, отображаемая в реестре, в формате ДД.ММ.ГГГГ; для направленного чек-листа
+            соответствует дате направления, для DRAFT может быть равна null.
+          example: null
+        priorityIndustries:
+          type: array
+          description: >-
+            Наименования приоритетных отраслей; для незаполненного черновика возвращается пустой массив.
+          items:
+            type: string
+            description: Наименование выбранной приоритетной отрасли.
+        minimumParticipationAmount:
+          type: number
+          nullable: true
+          description: Минимальная сумма участия в рублях; для незаполненного черновика может быть null.
+          example: 5000000
+        status:
+          type: string
+          description: Текущий технический статус чек-листа.
+          enum:
+            - DRAFT
+            - SUBMITTED
+            - IN_REVIEW
+            - WITHDRAWN
+            - REJECTED
+            - PROCESSED
+
+    ChecklistsResponse:
+      type: object
+      description: Реестр чек-листов выбранной организации.
+      required:
+        - checklists
+      properties:
+        checklists:
+          type: array
+          description: Массив чек-листов; при отсутствии записей возвращается пустой массив.
+          items:
+            $ref: '#/components/schemas/ChecklistSummary'
+
+    ChecklistDetailsResponse:
+      type: object
+      description: Актуальные данные выбранного чек-листа.
+      required:
+        - id
+        - number
+        - date
+        - status
+        - bankName
+        - priorityIndustries
+        - minimumParticipationAmount
+        - maxBorrowerLimit
+        - maxSubparticipationRate
+        - longTermParticipation
+        - trancheBParticipation
+        - investmentStageParticipation
+        - projectRiskReadiness
+        - acceptableSecurity
+      properties:
+        id:
+          type: string
+          description: Уникальный идентификатор чек-листа.
+        number:
+          type: string
+          nullable: true
+          description: Номер чек-листа; для чек-листа в статусе DRAFT возвращается null.
+        date:
+          type: string
+          nullable: true
+          description: Дата направления в формате ДД.ММ.ГГГГ; для DRAFT возвращается null.
+        status:
+          type: string
+          description: Текущий технический статус чек-листа.
+          enum:
+            - DRAFT
+            - SUBMITTED
+            - IN_REVIEW
+            - WITHDRAWN
+            - REJECTED
+            - PROCESSED
+        bankName:
+          type: string
+          description: Наименование банка.
+        priorityIndustries:
+          type: array
+          description: >-
+            Перечень выбранных приоритетных отраслей; для незаполненного черновика может быть пустым.
+          items:
+            type: string
+            description: Выбранная приоритетная отрасль.
+        minimumParticipationAmount:
+          type: number
+          nullable: true
+          description: Минимальная сумма участия в рублях; для незаполненного черновика может быть null.
+        maxBorrowerLimit:
+          type: string
+          nullable: true
+          description: Ограничение Н6 на одного заёмщика; для незаполненного черновика может быть null.
+        maxSubparticipationRate:
+          type: string
+          nullable: true
+          description: Максимальная ставка по субучастию; для незаполненного черновика может быть null.
+        longTermParticipation:
+          type: boolean
+          nullable: true
+          description: >-
+            Признак возможности рассматривать долгосрочное участие; для незаполненного черновика может быть null.
+        trancheBParticipation:
+          type: boolean
+          nullable: true
+          description: Признак готовности участия в транше B; для незаполненного черновика может быть null.
+        investmentStageParticipation:
+          type: boolean
+          nullable: true
+          description: >-
+            Признак возможности участия в проекте на инвестиционной стадии; для незаполненного
+            черновика может быть null.
+        projectRiskReadiness:
+          type: boolean
+          nullable: true
+          description: >-
+            Признак готовности рассматривать проектный риск или требование поддержки группы;
+            для незаполненного черновика может быть null.
+        acceptableSecurity:
+          type: string
+          nullable: true
+          description: Приемлемый уровень обеспечения; для незаполненного черновика может быть null.
+
+    ChecklistCreateRequest:
+      type: object
+      description: Данные для первоначального создания и сохранения чек-листа.
+      required:
+        - status
+        - bankName
+        - priorityIndustries
+        - minimumParticipationAmount
+        - maxBorrowerLimit
+        - maxSubparticipationRate
+        - longTermParticipation
+        - trancheBParticipation
+        - investmentStageParticipation
+        - projectRiskReadiness
+        - acceptableSecurity
+      properties:
+        status:
+          type: string
+          description: Целевой статус чек-листа при сохранении или направлении.
+          enum:
+            - DRAFT
+            - SUBMITTED
+        bankName:
+          type: string
+          description: Наименование банка.
+        priorityIndustries:
+          type: array
+          description: >-
+            Выбранные приоритетные отрасли; для незаполненного черновика допускается пустой массив.
+          items:
+            type: string
+            description: Код или идентификатор элемента справочника приоритетных отраслей.
+        minimumParticipationAmount:
+          type: number
+          nullable: true
+          description: Минимальная сумма участия в рублях; для незаполненного черновика может быть null.
+        maxBorrowerLimit:
+          type: string
+          nullable: true
+          description: Ограничение Н6 на одного заёмщика; для незаполненного черновика может быть null.
+        maxSubparticipationRate:
+          type: string
+          nullable: true
+          description: Максимальная ставка по субучастию; для незаполненного черновика может быть null.
+        longTermParticipation:
+          type: boolean
+          nullable: true
+          description: >-
+            Признак возможности рассматривать долгосрочное участие; для незаполненного черновика может быть null.
+        trancheBParticipation:
+          type: boolean
+          nullable: true
+          description: Признак готовности участия в транше B; для незаполненного черновика может быть null.
+        investmentStageParticipation:
+          type: boolean
+          nullable: true
+          description: >-
+            Признак возможности участия в проекте на инвестиционной стадии; для незаполненного
+            черновика может быть null.
+        projectRiskReadiness:
+          type: boolean
+          nullable: true
+          description: >-
+            Признак готовности рассматривать проектный риск или требование поддержки группы;
+            для незаполненного черновика может быть null.
+        acceptableSecurity:
+          type: string
+          nullable: true
+          description: Приемлемый уровень обеспечения; для незаполненного черновика может быть null.
+
+    ChecklistUpdateRequest:
+      type: object
+      description: Актуальные данные ранее созданного чек-листа и его целевой статус.
+      required:
+        - status
+        - priorityIndustries
+        - minimumParticipationAmount
+        - maxBorrowerLimit
+        - maxSubparticipationRate
+        - longTermParticipation
+        - trancheBParticipation
+        - investmentStageParticipation
+        - projectRiskReadiness
+        - acceptableSecurity
+      properties:
+        status:
+          type: string
+          description: Целевой статус чек-листа при сохранении или направлении.
+          enum:
+            - DRAFT
+            - SUBMITTED
+        bankName:
+          type: string
+          description: >-
+            Наименование банка, если оно повторно передаётся при обновлении согласно примеру ЧТЗ.
+        priorityIndustries:
+          type: array
+          description: >-
+            Выбранные приоритетные отрасли; для незаполненного черновика допускается пустой массив.
+          items:
+            type: string
+            description: Код или идентификатор элемента справочника приоритетных отраслей.
+        minimumParticipationAmount:
+          type: number
+          nullable: true
+          description: Минимальная сумма участия в рублях; для незаполненного черновика может быть null.
+        maxBorrowerLimit:
+          type: string
+          nullable: true
+          description: Ограничение Н6 на одного заёмщика; для незаполненного черновика может быть null.
+        maxSubparticipationRate:
+          type: string
+          nullable: true
+          description: Максимальная ставка по субучастию; для незаполненного черновика может быть null.
+        longTermParticipation:
+          type: boolean
+          nullable: true
+          description: >-
+            Признак возможности рассматривать долгосрочное участие; для незаполненного черновика может быть null.
+        trancheBParticipation:
+          type: boolean
+          nullable: true
+          description: Признак готовности участия в транше B; для незаполненного черновика может быть null.
+        investmentStageParticipation:
+          type: boolean
+          nullable: true
+          description: >-
+            Признак возможности участия в проекте на инвестиционной стадии; для незаполненного
+            черновика может быть null.
+        projectRiskReadiness:
+          type: boolean
+          nullable: true
+          description: >-
+            Признак готовности рассматривать проектный риск или требование поддержки группы;
+            для незаполненного черновика может быть null.
+        acceptableSecurity:
+          type: string
+          nullable: true
+          description: Приемлемый уровень обеспечения; для незаполненного черновика может быть null.
+
+    CreateChecklistResponse:
+      type: object
+      description: Результат создания нового чек-листа.
+      required:
+        - checklistId
+      properties:
+        checklistId:
+          type: string
+          description: >-
+            Уникальный идентификатор созданного чек-листа для последующих изменений и действий.
+          example: checklist-123

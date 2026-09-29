@@ -85,7 +85,7 @@ public class BankApiTest {
     @Test
     @DisplayName("7.2.3.3 Успешное создание нового заявления (POST)")
     public void testCreateConnectionApplication() {
-        ApplicationConfirmations confirmations = new ApplicationConfirmations();
+        ConnectionApplicationConfirmations confirmations = new ConnectionApplicationConfirmations();
         confirmations.setRulesAccepted(true);
         confirmations.setBankRequirementsMet(true);
         confirmations.setHasFpfAgreement(true);
@@ -93,11 +93,11 @@ public class BankApiTest {
         confirmations.setIdentificationCompleted(true);
         confirmations.setPersonalDataRequirementsMet(true);
 
-        ApplicationSaveRequest requestBody = new ApplicationSaveRequest();
+        ConnectionApplicationDraftRequest requestBody = new ConnectionApplicationDraftRequest();
         requestBody.setUserIds(List.of("user-id-111", "user-id-222"));
         requestBody.setConfirmations(confirmations);
 
-        ApplicationCreateResponse expectedResponse = new ApplicationCreateResponse();
+        CreateConnectionApplicationResponse expectedResponse = new CreateConnectionApplicationResponse();
         expectedResponse.setApplicationId("generated-draft-id-999");
 
         wireMockServer.stubFor(post(urlPathEqualTo("/api/subparticipation/connection-applications"))
@@ -107,7 +107,7 @@ public class BankApiTest {
                         .withHeader("Content-Type", "application/json")
                         .withBody(com.github.tomakehurst.wiremock.common.Json.write(expectedResponse))));
 
-        ApplicationCreateResponse actualResponse = given()
+        CreateConnectionApplicationResponse actualResponse = given()
                 .contentType(ContentType.JSON)
                 .queryParam("partner", "partner-123")
                 .body(requestBody)
@@ -116,7 +116,7 @@ public class BankApiTest {
                 .then()
                 .statusCode(200)
                 .extract()
-                .as(ApplicationCreateResponse.class);
+                .as(CreateConnectionApplicationResponse.class);
 
         assertNotNull(actualResponse);
         assertEquals("generated-draft-id-999", actualResponse.getApplicationId());
@@ -125,33 +125,34 @@ public class BankApiTest {
     @Test
     @DisplayName("7.5.2.1 Успешное получение списка проектов организации (GET)")
     public void testGetProjectsList() {
-        ProjectRegistryItem project1 = new ProjectRegistryItem();
+        ProjectSummary project1 = new ProjectSummary();
         project1.setId("proj-aaa-111");
         project1.setName("Модернизация инфраструктуры водоснабжения");
-        project1.setStatus(ProjectRegistryItem.StatusEnum.AVAILABLE);
+        project1.setStatus(ProjectSummary.StatusEnum.AVAILABLE);
         project1.setDescription("Проект по обновлению очистных сооружений");
 
-        ProjectsListResponse expectedResponse = new ProjectsListResponse();
+        ProjectsResponse expectedResponse = new ProjectsResponse();
         expectedResponse.setProjects(List.of(project1));
 
-        wireMockServer.stubFor(get(urlPathEqualTo("/api/subparticipation/projects"))
+        wireMockServer.stubFor(get(urlPathEqualTo("/api/subparticipation"))
                 .withQueryParam("partner", equalTo("partner-123"))
                 .willReturn(aResponse()
                         .withStatus(200)
                         .withHeader("Content-Type", "application/json")
                         .withBody(com.github.tomakehurst.wiremock.common.Json.write(expectedResponse))));
 
-        ProjectsListResponse actualResponse = given()
+        ProjectsResponse actualResponse = given()
                 .contentType(ContentType.JSON)
                 .queryParam("partner", "partner-123")
                 .when()
-                .get("/api/subparticipation/projects")
+                .get("/api/subparticipation")
                 .then()
                 .statusCode(200)
                 .extract()
-                .as(ProjectsListResponse.class);
+                .as(ProjectsResponse.class);
 
         assertNotNull(actualResponse);
+        assertNotNull(actualResponse.getProjects());
         assertEquals(1, actualResponse.getProjects().size());
     }
 
@@ -159,7 +160,7 @@ public class BankApiTest {
     @DisplayName("НЕГАТИВНЫЙ КЕЙС: Симуляция 500 ошибки сервера банка")
     public void testGetProjectsListInternalServerError() {
         // ПУНКТ ИЗ ЧЕК-ЛИСТА: Всего одной строчкой заставляем мок вернуть ошибку 500 Internal Server Error
-        wireMockServer.stubFor(get(urlPathEqualTo("/api/subparticipation/projects"))
+        wireMockServer.stubFor(get(urlPathEqualTo("/api/subparticipation"))
                 .willReturn(aResponse()
                         .withStatus(500))); // Сервер сломался!
 
@@ -168,7 +169,7 @@ public class BankApiTest {
                 .contentType(ContentType.JSON)
                 .queryParam("partner", "partner-123")
                 .when()
-                .get("/api/subparticipation/projects")
+                .get("/api/subparticipation")
                 .then()
                 .statusCode(500); // Проверяем, что тест корректно обрабатывает падение бэкенда!
     }
@@ -177,7 +178,7 @@ public class BankApiTest {
     @DisplayName("Продвинутый кейс: Динамический ответ мока (Response Templating)")
     public void testGetProjectsListWithDynamicPartner() {
         // Настраиваем WireMock. Обратите внимание на .withTransformers("response-template")
-        wireMockServer.stubFor(get(urlPathEqualTo("/api/subparticipation/projects"))
+        wireMockServer.stubFor(get(urlPathEqualTo("/api/subparticipation"))
                 .willReturn(aResponse()
                         .withStatus(200)
                         .withHeader("Content-Type", "application/json")
@@ -195,7 +196,7 @@ public class BankApiTest {
                 .contentType(ContentType.JSON)
                 .queryParam("partner", "bank-partner-unique-777")
                 .when()
-                .get("/api/subparticipation/projects")
+                .get("/api/subparticipation")
                 .then()
                 .statusCode(200)
                 .extract()
