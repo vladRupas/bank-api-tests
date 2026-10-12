@@ -1,60 +1,18 @@
 package org.example.bank;
 
-import com.github.tomakehurst.wiremock.WireMockServer;
-import io.restassured.RestAssured;
 import io.restassured.http.ContentType;
-import org.aeonbits.owner.ConfigFactory;
-import org.example.bank.dto.*; // Импортируем все DTO
-import org.junit.jupiter.api.*;
-
+import org.example.bank.dto.*;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
 import java.util.Collections;
 import java.util.List;
-
 import static com.github.tomakehurst.wiremock.client.WireMock.*;
 import static io.restassured.RestAssured.given;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
-public class BankApiTest {
-
-    private static WireMockServer wireMockServer;
-    private static ProjectConfig config;
-
-
-    @BeforeAll
-    public static void globalSetup() {
-        config = ConfigFactory.create(ProjectConfig.class);
-
-        if (config.isMockEnv()) {
-            // ОФИЦИАЛЬНЫЙ СТАНДАРТ WIREMOCK 3.x:
-            // Оставляем динамический порт И включаем глобальные шаблоны ответов
-            wireMockServer = new WireMockServer(com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMockConfig()
-                    .dynamicPort()
-                    .globalTemplating(true)
-            );
-            wireMockServer.start();
-        }
-    }
-
-    @BeforeEach
-    public void setUpEach() {
-        if (config.isMockEnv()) {
-            // ПУНКТ ИЗ ЧЕК-ЛИСТА: Полная изоляция! Сбрасываем все заглушки перед каждым тестом
-            wireMockServer.resetAll();
-
-            // Динамически подставляем в RestAssured тот порт, который сейчас выбрал WireMock
-            RestAssured.baseURI = "http://localhost:" + wireMockServer.port();
-        } else {
-            RestAssured.baseURI = config.bankUrl();
-        }
-    }
-
-    @AfterAll
-    public static void teardown() {
-        if (wireMockServer != null) {
-            wireMockServer.stop();
-        }
-    }
+public class BankApiTest extends BaseTest { // Добавили наследование
+    // Блоки @BeforeAll, @BeforeEach, @AfterAll и объявление переменных wireMockServer/config УДАЛЕНЫ
 
     @Test
     @DisplayName("7.2.3.1 Успешное получение контекста платформы (GET)")

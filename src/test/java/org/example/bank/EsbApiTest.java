@@ -1,59 +1,18 @@
 package org.example.bank;
 
-import com.github.tomakehurst.wiremock.WireMockServer;
-import io.restassured.RestAssured;
 import io.restassured.http.ContentType;
-import org.aeonbits.owner.ConfigFactory;
-import org.example.bank.dto.esb.ConnectionApplication;
-import org.example.bank.dto.esb.ConnectionApplicationsResponse;
-import org.example.bank.dto.esb.ConnectionApplicationConfirmations;
-import org.example.bank.dto.esb.ConnectionApplicationDraftRequest;
-import org.example.bank.dto.esb.CreateConnectionApplicationResponse;
-import org.junit.jupiter.api.*;
-
+import org.example.bank.dto.esb.*;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
 import java.util.List;
-
 import static com.github.tomakehurst.wiremock.client.WireMock.*;
 import static io.restassured.RestAssured.given;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
-public class EsbApiTest {
+public class EsbApiTest extends BaseTest { // Добавили наследование
+    // Блоки @BeforeAll, @BeforeEach, @AfterAll и объявление переменных wireMockServer/config УДАЛЕНЫ
 
-    private static WireMockServer wireMockServer;
-    private static ProjectConfig config;
-
-    @BeforeAll
-    public static void globalSetup() {
-        config = ConfigFactory.create(ProjectConfig.class);
-
-        if (config.isMockEnv()) {
-            // Инициализация локального сервера WireMock с поддержкой динамического порта и шаблонизации ответов
-            wireMockServer = new WireMockServer(com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMockConfig()
-                    .dynamicPort()
-                    .globalTemplating(true)
-            );
-            wireMockServer.start();
-        }
-    }
-
-    @BeforeEach
-    public void setUpEach() {
-        if (config.isMockEnv()) {
-            // Сброс состояния виртуального сервера перед каждым тестом для обеспечения изоляции сценариев
-            wireMockServer.resetAll();
-            RestAssured.baseURI = "http://localhost:" + wireMockServer.port();
-        } else {
-            RestAssured.baseURI = config.bankUrl();
-        }
-    }
-
-    @AfterAll
-    public static void teardown() {
-        if (wireMockServer != null) {
-            wireMockServer.stop();
-        }
-    }
 
     @Test
     @DisplayName("ИШД_7.1.1 Успешное получение списка заявлений организации через шину (GET)")
