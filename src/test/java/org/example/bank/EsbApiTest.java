@@ -50,9 +50,10 @@ public class EsbApiTest extends BaseTest { // Добавили наследов�
         assertNotNull(actualResponse);
         assertNotNull(actualResponse.getApplications());
         assertEquals(1, actualResponse.getApplications().size());
-        assertEquals("application-123", actualResponse.getApplications().get(0).getId());
-        assertEquals("1234", actualResponse.getApplications().get(0).getNumber());
-        assertEquals("IN_REVIEW", actualResponse.getApplications().get(0).getStatus());
+        assertEquals("application-123", actualResponse.getApplications().getFirst().getId());
+        assertEquals("1234", actualResponse.getApplications().getFirst().getNumber());
+        assertEquals("IN_REVIEW", actualResponse.getApplications().getFirst().getStatus());
+
     }
 
     @Test
@@ -117,6 +118,160 @@ public class EsbApiTest extends BaseTest { // Добавили наследов�
                 .get("/subparticipation/connection-applications")
                 .then()
                 .statusCode(503);
+    }
+
+    @Test
+    @DisplayName("ИШД_7.1.4 Успешное получение списка сотрудников без доступа к Платформе (GET)")
+    public void testGetEsbConnectionEligibleUsers() {
+        // Подготовка тестовых данных одного сотрудника на основе контракта ИШД
+        org.example.bank.dto.esb.EligibleConnectionUser user = new org.example.bank.dto.esb.EligibleConnectionUser();
+        user.setId("user-123");
+        user.setRole("EMPLOYEE");
+        user.setFullName("Петров Пётр Петрович");
+        user.setPosition("Главный специалист");
+        user.setPhone("+7 900 000-00-00");
+        user.setEmail("user@example.com");
+
+        // Формирование итогового объекта ответа
+        org.example.bank.dto.esb.EligibleUsersResponse expectedResponse = new org.example.bank.dto.esb.EligibleUsersResponse();
+        expectedResponse.setEligibleUsers(List.of(user));
+
+        // Конфигурация заглушки WireMock для эндпоинта доступных пользователей
+        wireMockServer.stubFor(get(urlPathEqualTo("/subparticipation/connection-eligible-users"))
+                .withQueryParam("partner", equalTo("partner-123"))
+                .willReturn(aResponse()
+                        .withStatus(200)
+                        .withHeader("Content-Type", "application/json")
+                        .withBody(com.github.tomakehurst.wiremock.common.Json.write(expectedResponse))));
+
+        // Выполнение запроса через RestAssured и десериализация ответа
+        org.example.bank.dto.esb.EligibleUsersResponse actualResponse = given()
+                .contentType(ContentType.JSON)
+                .queryParam("partner", "partner-123")
+                .when()
+                .get("/subparticipation/connection-eligible-users")
+                .then()
+                .statusCode(200)
+                .extract()
+                .as(org.example.bank.dto.esb.EligibleUsersResponse.class);
+
+        // Верификация полей ответа на соответствие переданным в мок данным
+        assertNotNull(actualResponse);
+        assertNotNull(actualResponse.getEligibleUsers());
+        assertEquals(1, actualResponse.getEligibleUsers().size());
+
+        org.example.bank.dto.esb.EligibleConnectionUser actualUser = actualResponse.getEligibleUsers().getFirst();
+        assertEquals("user-123", actualUser.getId());
+        assertEquals("EMPLOYEE", actualUser.getRole());
+        assertEquals("Петров Пётр Петрович", actualUser.getFullName());
+        assertEquals("Главный специалист", actualUser.getPosition());
+        assertEquals("+7 900 000-00-00", actualUser.getPhone());
+        assertEquals("user@example.com", actualUser.getEmail());
+    }
+
+    @Test
+    @DisplayName("ИШД_7.1.5 НЕГАТИВНЫЙ КЕЙС: Некорректный формат или отсутствие параметра partner (400)")
+    public void testGetEsbConnectionEligibleUsersBadRequest() {
+        // Конфигурация заглушки WireMock для симуляции ошибки 400 Bad Request
+        wireMockServer.stubFor(get(urlPathEqualTo("/subparticipation/connection-eligible-users"))
+                .willReturn(aResponse()
+                        .withStatus(400)));
+
+        // Выполнение запроса без query-параметра partner и верификация получения статус-кода 400
+        given()
+                .contentType(ContentType.JSON)
+                .when()
+                .get("/subparticipation/connection-eligible-users")
+                .then()
+                .statusCode(400);
+    }
+
+    @Test
+    @DisplayName("ИШД_7.1.6 Успешное получение детальных данных заявления из внутреннего контура (GET)")
+    public void testGetEsbConnectionApplicationDetails() {
+        String targetApplicationId = "application-123";
+
+        // Формирование структуры сохранённых подтверждений заявления
+        org.example.bank.dto.esb.ConnectionApplicationConfirmations esbConfirmations =
+                new org.example.bank.dto.esb.ConnectionApplicationConfirmations();
+        esbConfirmations.setRulesAccepted(true);
+        esbConfirmations.setBankRequirementsMet(true);
+        esbConfirmations.setHasFpfAgreement(true);
+        esbConfirmations.setHasConfidentialityAgreement(true);
+        esbConfirmations.setIdentificationCompleted(true);
+        esbConfirmations.setPersonalDataRequirementsMet(true);
+
+        // Формирование вложенных данных первого шага заявления
+        org.example.bank.dto.esb.ConnectionApplicationData applicationData =
+                new org.example.bank.dto.esb.ConnectionApplicationData();
+        applicationData.setUserIds(List.of("user-esb-111"));
+        applicationData.setConfirmations(esbConfirmations);
+
+        // Подготовка эталонного объекта ответа с использованием строго типизированного StatusEnum
+        org.example.bank.dto.esb.ConnectionApplicationDetailsResponse expectedResponse =
+                new org.example.bank.dto.esb.ConnectionApplicationDetailsResponse();
+        expectedResponse.setApplicationId(targetApplicationId);
+        expectedResponse.setNumber("1234");
+        expectedResponse.setDate("02.09.2026");
+        expectedResponse.setStatus(org.example.bank.dto.esb.ConnectionApplicationDetailsResponse.StatusEnum.DRAFT);
+        expectedResponse.setApplicationData(applicationData);
+
+        // Конфигурация заглушки WireMock с подстановкой path-параметра applicationId
+        wireMockServer.stubFor(get(urlEqualTo("/subparticipation/connection-applications/" + targetApplicationId))
+                .willReturn(aResponse()
+                        .withStatus(200)
+                        .withHeader("Content-Type", "application/json")
+                        .withBody(com.github.tomakehurst.wiremock.common.Json.write(expectedResponse))));
+
+        // Выполнение HTTP GET запроса через RestAssured и десериализация ответа
+        org.example.bank.dto.esb.ConnectionApplicationDetailsResponse actualResponse = given()
+                .contentType(ContentType.JSON)
+                .pathParam("applicationId", targetApplicationId)
+                .when()
+                .get("/subparticipation/connection-applications/{applicationId}")
+                .then()
+                .statusCode(200)
+                .extract()
+                .as(org.example.bank.dto.esb.ConnectionApplicationDetailsResponse.class);
+
+        // Поля верификации структуры полученного черновика заявления
+        assertNotNull(actualResponse);
+        assertEquals(targetApplicationId, actualResponse.getApplicationId());
+        assertEquals("1234", actualResponse.getNumber());
+        assertEquals("02.09.2026", actualResponse.getDate());
+        // ИСПРАВЛЕНО: Проверка значения через сгенерированный Enum
+        assertEquals(org.example.bank.dto.esb.ConnectionApplicationDetailsResponse.StatusEnum.DRAFT, actualResponse.getStatus());
+
+        assertNotNull(actualResponse.getApplicationData());
+        assertEquals(1, actualResponse.getApplicationData().getUserIds().size());
+        assertEquals("user-esb-111", actualResponse.getApplicationData().getUserIds().getFirst());
+
+        org.example.bank.dto.esb.ConnectionApplicationConfirmations actualConfirmations =
+                actualResponse.getApplicationData().getConfirmations();
+        assertNotNull(actualConfirmations);
+        // Используем стандартный assertEquals для булевых значений (совместимо со всеми импортами Assertions)
+        assertEquals(true, actualConfirmations.getRulesAccepted());
+        assertEquals(true, actualConfirmations.getBankRequirementsMet());
+    }
+
+    @Test
+    @DisplayName("ИШД_7.1.7 НЕГАТИВНЫЙ КЕЙС: Заявление во внутреннем контуре не найдено (404)")
+    public void testGetEsbConnectionApplicationDetailsNotFound() {
+        String nonExistentApplicationId = "application-not-found-999";
+
+        // Конфигурация заглушки WireMock для симуляции ошибки 404 Not Found
+        wireMockServer.stubFor(get(urlEqualTo("/subparticipation/connection-applications/" + nonExistentApplicationId))
+                .willReturn(aResponse()
+                        .withStatus(404)));
+
+        // Выполнение запроса с несуществующим ID и верификация получения статус-кода 404
+        given()
+                .contentType(ContentType.JSON)
+                .pathParam("applicationId", nonExistentApplicationId)
+                .when()
+                .get("/subparticipation/connection-applications/{applicationId}")
+                .then()
+                .statusCode(404);
     }
 
 }
