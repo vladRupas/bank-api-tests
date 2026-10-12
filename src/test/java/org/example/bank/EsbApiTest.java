@@ -274,4 +274,166 @@ public class EsbApiTest extends BaseTest { // Добавили наследов�
                 .statusCode(404);
     }
 
+    @Test
+    @DisplayName("ИШД_7.1.8 Успешное обновление данных существующего черновика заявления (PUT)")
+    public void testUpdateEsbConnectionApplication() {
+        String targetApplicationId = "application-123";
+
+        // Формирование изменённой структуры подтверждений черновика заявления
+        org.example.bank.dto.esb.ConnectionApplicationConfirmations esbConfirmations =
+                new org.example.bank.dto.esb.ConnectionApplicationConfirmations();
+        esbConfirmations.setRulesAccepted(true);
+        esbConfirmations.setBankRequirementsMet(true);
+        esbConfirmations.setHasFpfAgreement(true);
+        esbConfirmations.setHasConfidentialityAgreement(true);
+        esbConfirmations.setIdentificationCompleted(true);
+        esbConfirmations.setPersonalDataRequirementsMet(true);
+
+        // Подготовка изменённого тела запроса с обновлённым списком пользователей
+        org.example.bank.dto.esb.ConnectionApplicationDraftRequest requestBody =
+                new org.example.bank.dto.esb.ConnectionApplicationDraftRequest();
+        requestBody.setUserIds(List.of("user-esb-updated-333"));
+        requestBody.setConfirmations(esbConfirmations);
+
+        // Конфигурация заглушки WireMock для PUT-запроса (возвращает статус 200 без тела)
+        wireMockServer.stubFor(put(urlEqualTo("/subparticipation/connection-applications/" + targetApplicationId))
+                .willReturn(aResponse()
+                        .withStatus(200)));
+
+        // Выполнение HTTP PUT запроса через RestAssured и верификация статус-кода 200
+        given()
+                .contentType(ContentType.JSON)
+                .pathParam("applicationId", targetApplicationId)
+                .body(requestBody)
+                .when()
+                .put("/subparticipation/connection-applications/{applicationId}")
+                .then()
+                .statusCode(200);
+    }
+
+    @Test
+    @DisplayName("ИШД_7.1.9 НЕГАТИВНЫЙ КЕЙС: Попытка изменения заявления в недопустимом статусе (409)")
+    public void testUpdateEsbConnectionApplicationConflict() {
+        String targetApplicationId = "application-locked-555";
+
+        // Формирование структуры обязательных подтверждений черновика заявления
+        org.example.bank.dto.esb.ConnectionApplicationConfirmations esbConfirmations =
+                new org.example.bank.dto.esb.ConnectionApplicationConfirmations();
+        esbConfirmations.setRulesAccepted(true);
+        esbConfirmations.setBankRequirementsMet(true);
+        esbConfirmations.setHasFpfAgreement(true);
+        esbConfirmations.setHasConfidentialityAgreement(true);
+        esbConfirmations.setIdentificationCompleted(true);
+        esbConfirmations.setPersonalDataRequirementsMet(true);
+
+        // Подготовка тела запроса для отправки
+        org.example.bank.dto.esb.ConnectionApplicationDraftRequest requestBody =
+                new org.example.bank.dto.esb.ConnectionApplicationDraftRequest();
+        requestBody.setUserIds(List.of("user-esb-111"));
+        requestBody.setConfirmations(esbConfirmations);
+
+        // Конфигурация заглушки WireMock для симуляции бизнес-конфликта 409 Conflict
+        wireMockServer.stubFor(put(urlEqualTo("/subparticipation/connection-applications/" + targetApplicationId))
+                .willReturn(aResponse()
+                        .withStatus(409)));
+
+        // Отправка PUT-запроса через RestAssured и верификация получения статус-кода 409
+        given()
+                .contentType(ContentType.JSON)
+                .pathParam("applicationId", targetApplicationId)
+                .body(requestBody)
+                .when()
+                .put("/subparticipation/connection-applications/{applicationId}")
+                .then()
+                .statusCode(409);
+    }
+
+    @Test
+    @DisplayName("ИШД_7.1.10 Успешное изменение статуса заявления на SUBMITTED (PUT)")
+    public void testUpdateEsbConnectionApplicationStatus() {
+        String targetApplicationId = "application-123";
+
+        // Формирование тела запроса для обновления статуса на SUBMITTED
+        org.example.bank.dto.esb.ConnectionApplicationStatusUpdateRequest requestBody =
+                new org.example.bank.dto.esb.ConnectionApplicationStatusUpdateRequest();
+        requestBody.setStatus(org.example.bank.dto.esb.ConnectionApplicationStatusUpdateRequest.StatusEnum.SUBMITTED);
+
+        // Конфигурация заглушки WireMock (возвращает статус 200 без тела ответа)
+        wireMockServer.stubFor(put(urlEqualTo("/subparticipation/connection-applications/" + targetApplicationId + "/status"))
+                .willReturn(aResponse()
+                        .withStatus(200)));
+
+        // Отправка PUT-запроса через RestAssured и верификация получения код-статуса 200
+        given()
+                .contentType(ContentType.JSON)
+                .pathParam("applicationId", targetApplicationId)
+                .body(requestBody)
+                .when()
+                .put("/subparticipation/connection-applications/{applicationId}/status")
+                .then()
+                .statusCode(200);
+    }
+
+    @Test
+    @DisplayName("ИШД_7.1.11 Успешная передача запроса на отзыв заявления во внутренний контур (POST)")
+    public void testWithdrawEsbConnectionApplication() {
+        String targetApplicationId = "application-123";
+
+        // Конфигурация заглушки WireMock для POST-запроса отзыва (возвращает статус 200 без тела)
+        wireMockServer.stubFor(post(urlEqualTo("/subparticipation/connection-applications/" + targetApplicationId + "/withdraw"))
+                .willReturn(aResponse()
+                        .withStatus(200)));
+
+        // Выполнение HTTP POST запроса через RestAssured и верификация код-статуса 200
+        given()
+                .contentType(ContentType.JSON)
+                .pathParam("applicationId", targetApplicationId)
+                .when()
+                .post("/subparticipation/connection-applications/{applicationId}/withdraw")
+                .then()
+                .statusCode(200);
+    }
+
+    @Test
+    @DisplayName("ИШД_7.1.12 Успешная передача запроса на выполнение предусловий во внутренний контур (POST)")
+    public void testCreateEsbPrerequisiteRequest() {
+        // 1. Формирование тела POST-запроса на выполнение предусловий
+        org.example.bank.dto.esb.PrerequisiteRequest requestBody = new org.example.bank.dto.esb.PrerequisiteRequest();
+        requestBody.setPartnerId("partner-123");
+        requestBody.setPrerequisiteCodes(List.of(org.example.bank.dto.esb.PrerequisiteCode.KYC));
+
+        // 2. Подготовка эталонного объекта ответа со статусами предусловий после запроса
+        org.example.bank.dto.esb.Prerequisite prerequisite = new org.example.bank.dto.esb.Prerequisite();
+        prerequisite.setCode(org.example.bank.dto.esb.Prerequisite.CodeEnum.KYC);
+        prerequisite.setStatus(org.example.bank.dto.esb.Prerequisite.StatusEnum.REQUEST_SENT);
+
+        org.example.bank.dto.esb.PrerequisitesResponse expectedResponse = new org.example.bank.dto.esb.PrerequisitesResponse();
+        expectedResponse.setPrerequisites(List.of(prerequisite));
+
+        // 3. Конфигурация заглушки WireMock для эндпоинта предусловий
+        wireMockServer.stubFor(post(urlPathEqualTo("/subparticipation/prerequisite-requests"))
+                .willReturn(aResponse()
+                        .withStatus(200)
+                        .withHeader("Content-Type", "application/json")
+                        .withBody(com.github.tomakehurst.wiremock.common.Json.write(expectedResponse))));
+
+        // 4. Выполнение HTTP POST запроса через RestAssured и десериализация ответа
+        org.example.bank.dto.esb.PrerequisitesResponse actualResponse = given()
+                .contentType(ContentType.JSON)
+                .body(requestBody)
+                .when()
+                .post("/subparticipation/prerequisite-requests")
+                .then()
+                .statusCode(200)
+                .extract()
+                .as(org.example.bank.dto.esb.PrerequisitesResponse.class);
+
+        // 5. Верификация возвращаемых статусов предусловий
+        assertNotNull(actualResponse);
+        assertNotNull(actualResponse.getPrerequisites());
+        assertEquals(1, actualResponse.getPrerequisites().size());
+        assertEquals(org.example.bank.dto.esb.Prerequisite.CodeEnum.KYC, actualResponse.getPrerequisites().getFirst().getCode());
+        assertEquals(org.example.bank.dto.esb.Prerequisite.StatusEnum.REQUEST_SENT, actualResponse.getPrerequisites().getFirst().getStatus());
+    }
+
 }
