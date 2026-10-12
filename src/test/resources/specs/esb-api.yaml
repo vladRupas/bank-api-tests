@@ -1,0 +1,2973 @@
+openapi: 3.0.3
+info:
+  title: API интеграции Платформы субучастия с ИШД
+  version: 1.0.0
+  description: Контракт взаимодействия backend Платформы субучастия с Интеграционной шиной данных.
+tags:
+  - name: SubparticipationEsb
+    description: Операции обмена данными Платформы субучастия через ИШД
+
+x-unresolved-operations:
+    - operation: Получение сведений о выбранной организации
+      direction: BE -> ИШД
+      reason: >-
+        Исходное описание ссылается на существующий метод получения сведений о контрагенте по partnerId,
+        но не содержит его HTTP-метод и URL. Операцию нельзя корректно представить в Paths Object до
+        получения интеграционной спецификации Заказчика.
+      knownQueryParameter: partner
+      responseSchema: '#/components/schemas/CounterpartyDetailsResponseExtension'
+
+paths:
+  /subparticipation/connection-applications:
+    get:
+      tags:
+        - SubparticipationEsb
+      operationId: getEsbConnectionApplications
+      summary: Получение заявлений выбранной организации
+      description: >-
+        Получает из внутреннего контура ВЭБ.РФ через ИШД полный список заявлений на подключение к
+        Платформе, созданных от имени выбранной организации, без фильтрации, сортировки и пагинации.
+      parameters:
+        - name: partner
+          in: query
+          required: true
+          description: Идентификатор организации, для которой запрашивается реестр заявлений.
+          schema:
+            type: string
+          example: "12345"
+      responses:
+        '200':
+          description: Реестр заявлений успешно получен.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConnectionApplicationsResponse'
+              example:
+                applications:
+                  - id: application-123
+                    number: "1234"
+                    date: 31.08.2026
+                    status: IN_REVIEW
+        '400':
+          description: Параметр partner отсутствует или передан в некорректном формате.
+        '401':
+          description: Не удалось подтвердить авторизацию пользователя.
+        '403':
+          description: Пользователь не вправе просматривать заявления выбранной организации.
+        '404':
+          description: Организация с указанным идентификатором не найдена.
+        '500':
+          description: При обработке запроса произошла непредвиденная внутренняя ошибка.
+        '503':
+          description: Операция временно не может быть выполнена.
+
+    post:
+      tags:
+        - SubparticipationEsb
+      operationId: createEsbConnectionApplication
+      summary: Передача запроса на создание заявления во внутренний контур
+      description: >-
+        Передаёт через ИШД данные нового заявления, которое создаётся во внутреннем контуре ВЭБ.РФ
+        в статусе DRAFT. Backend предварительно проверяет полномочия пользователя и обогащает данные
+        идентификатором инициатора. Пользовательские файлы в запросе не передаются.
+      parameters:
+        - name: partner
+          in: query
+          required: true
+          description: Идентификатор организации, от имени которой создаётся заявление.
+          schema:
+            type: string
+          example: "12345"
+      requestBody:
+        required: true
+        description: Данные первого шага нового заявления; пользовательские файлы не передаются.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConnectionApplicationDraftRequest'
+            example:
+              userIds:
+                - user-123
+              confirmations:
+                rulesAccepted: true
+                bankRequirementsMet: true
+                hasFpfAgreement: true
+                hasConfidentialityAgreement: true
+                identificationCompleted: true
+                personalDataRequirementsMet: true
+      responses:
+        '200':
+          description: Заявление успешно создано во внутреннем контуре в статусе DRAFT.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreateConnectionApplicationResponse'
+              example:
+                applicationId: application-123
+        '400':
+          description: Запрос не соответствует установленному контракту.
+        '404':
+          description: Организация или один из указанных пользователей не найдены.
+        '500':
+          description: При обработке запроса произошла непредвиденная внутренняя ошибка.
+
+  /subparticipation/connection-eligible-users:
+    get:
+      tags:
+        - SubparticipationEsb
+      operationId: getEsbConnectionEligibleUsers
+      summary: Получение пользователей без доступа к Платформе
+      description: >-
+        Возвращает пользователей выбранной организации, которым ещё не предоставлен доступ к
+        рабочему контуру Платформы и которые могут быть включены в заявление.
+      parameters:
+        - name: partner
+          in: query
+          required: true
+          description: Идентификатор организации, от имени которой пользователь работает в текущем сеансе.
+          schema:
+            type: string
+          example: "12345"
+      responses:
+        '200':
+          description: Пользователи, доступные для включения в заявление, успешно получены.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EligibleUsersResponse'
+              example:
+                eligibleUsers:
+                  - id: user-123
+                    role: EMPLOYEE
+                    fullName: "Петров Пётр Петрович"
+                    position: "Главный специалист"
+                    phone: "+7 900 000-00-00"
+                    email: user@example.com
+        '400':
+          description: Переданы некорректные параметры запроса.
+        '404':
+          description: Организация не найдена.
+        '500':
+          description: При обработке запроса произошла внутренняя ошибка.
+        '503':
+          description: Система — источник данных временно недоступна.
+
+  /subparticipation/connection-applications/{applicationId}:
+    get:
+      tags:
+        - SubparticipationEsb
+      operationId: getEsbConnectionApplication
+      summary: Получение заявления из внутреннего контура
+      description: >-
+        Получает через ИШД актуальные данные ранее созданного заявления при его выборе в реестре,
+        открытии по прямой ссылке или обновлении страницы. Документы и сведения о подписях этим
+        методом не возвращаются и запрашиваются backend отдельно существующими методами.
+      parameters:
+        - name: applicationId
+          in: path
+          required: true
+          description: Идентификатор заявления.
+          schema:
+            type: string
+          example: application-123
+      responses:
+        '200':
+          description: Актуальные данные заявления успешно получены.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConnectionApplicationDetailsResponse'
+              examples:
+                draft:
+                  summary: Черновик заявления
+                  value:
+                    applicationId: application-123
+                    number: "1234"
+                    date: 02.09.2026
+                    status: DRAFT
+                    applicationData:
+                      userIds:
+                        - user-123
+                      confirmations:
+                        rulesAccepted: true
+                        bankRequirementsMet: true
+                        hasFpfAgreement: true
+                        hasConfidentialityAgreement: true
+                        identificationCompleted: true
+                        personalDataRequirementsMet: true
+                submitted:
+                  summary: Ранее направленное заявление
+                  value:
+                    applicationId: application-123
+                    number: "1234"
+                    date: 02.09.2026
+                    status: SUBMITTED
+                    applicationData:
+                      userIds:
+                        - user-123
+                      confirmations:
+                        rulesAccepted: true
+                        bankRequirementsMet: true
+                        hasFpfAgreement: true
+                        hasConfidentialityAgreement: true
+                        identificationCompleted: true
+                        personalDataRequirementsMet: true
+        '400':
+          description: Передан некорректный идентификатор заявления.
+        '401':
+          description: Не удалось подтвердить межсистемную авторизацию.
+        '403':
+          description: Доступ к заявлению запрещён.
+        '404':
+          description: Заявление с указанным идентификатором не найдено.
+        '500':
+          description: При обработке запроса произошла непредвиденная ошибка.
+        '503':
+          description: ИШД или внутренний контур ВЭБ.РФ временно недоступен.
+
+    put:
+      tags:
+        - SubparticipationEsb
+      operationId: updateEsbConnectionApplication
+      summary: Передача изменений черновика во внутренний контур
+      description: >-
+        Передаёт через ИШД изменения ранее созданного заявления в статусе DRAFT. Обновление не
+        создаёт новое заявление, не изменяет его статус и не передаёт пользовательские файлы.
+      parameters:
+        - name: applicationId
+          in: path
+          required: true
+          description: Идентификатор сохраняемого заявления.
+          schema:
+            type: string
+          example: application-123
+      requestBody:
+        required: true
+        description: >-
+          Изменённые данные первого шага черновика. Все поля подтверждений передаются, но их значения
+          при сохранении черновика могут быть false.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConnectionApplicationDraftRequest'
+            example:
+              userIds:
+                - user-123
+              confirmations:
+                rulesAccepted: true
+                bankRequirementsMet: true
+                hasFpfAgreement: true
+                hasConfidentialityAgreement: true
+                identificationCompleted: true
+                personalDataRequirementsMet: true
+      responses:
+        '200':
+          description: Изменения заявления успешно сохранены; тело ответа отсутствует.
+        '400':
+          description: Запрос не соответствует установленному контракту.
+        '401':
+          description: Не удалось подтвердить межсистемную авторизацию.
+        '403':
+          description: Пользователь не вправе изменять заявление от имени указанной организации.
+        '404':
+          description: Заявление не найдено.
+        '409':
+          description: Заявление находится в статусе, не допускающем внесение изменений.
+        '500':
+          description: При обработке запроса произошла непредвиденная внутренняя ошибка.
+        '503':
+          description: ИШД или внутренний контур ВЭБ.РФ временно не может обработать запрос.
+
+  /subparticipation/connection-applications/{applicationId}/status:
+    put:
+      tags:
+        - SubparticipationEsb
+      operationId: updateEsbConnectionApplicationStatus
+      summary: Передача статуса направленного заявления
+      description: >-
+        Фиксирует факт направления ранее сформированного и подписанного заявления и переводит его
+        во внутреннем контуре из DRAFT в SUBMITTED. Данные заявления и документы повторно не передаются.
+      parameters:
+        - name: applicationId
+          in: path
+          required: true
+          description: Идентификатор направляемого заявления.
+          schema:
+            type: string
+          example: application-123
+      requestBody:
+        required: true
+        description: Единственное допустимое изменение статуса заявления на SUBMITTED.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConnectionApplicationStatusUpdateRequest'
+            example:
+              status: SUBMITTED
+      responses:
+        '200':
+          description: Заявлению успешно установлен статус SUBMITTED; тело ответа отсутствует.
+        '400':
+          description: Запрос не соответствует контракту или передано недопустимое значение статуса.
+        '401':
+          description: Не удалось подтвердить межсистемную авторизацию.
+        '403':
+          description: Вызывающая система не вправе выполнить операцию.
+        '404':
+          description: Заявление с указанным идентификатором не найдено.
+        '409':
+          description: Текущее состояние заявления не допускает перевод в статус SUBMITTED.
+        '500':
+          description: При обработке запроса произошла непредвиденная внутренняя ошибка.
+        '503':
+          description: ИШД или внутренний контур ВЭБ.РФ временно не может обработать запрос.
+
+  /subparticipation/connection-applications/{applicationId}/withdraw:
+    post:
+      tags:
+        - SubparticipationEsb
+      operationId: withdrawEsbConnectionApplication
+      summary: Передача отзыва заявления во внутренний контур
+      description: >-
+        Передаёт через ИШД запрос на отзыв ранее направленного заявления и изменяет его статус с
+        SUBMITTED на WITHDRAWN. Документы заявления при отзыве не изменяются и не передаются.
+      parameters:
+        - name: applicationId
+          in: path
+          required: true
+          description: Идентификатор отзываемого заявления.
+          schema:
+            type: string
+          example: application-123
+      responses:
+        '200':
+          description: Запрос на отзыв заявления успешно выполнен; тело ответа отсутствует.
+        '400':
+          description: Параметр applicationId отсутствует или передан в некорректном формате.
+        '404':
+          description: Заявление с указанным идентификатором не найдено.
+        '409':
+          description: Текущий статус заявления не допускает его отзыв.
+        '500':
+          description: При обработке запроса произошла внутренняя ошибка.
+        '503':
+          description: Внутренний контур ВЭБ.РФ временно недоступен.
+
+  /subparticipation/prerequisite-requests:
+    post:
+      tags:
+        - SubparticipationEsb
+      operationId: createEsbPrerequisiteRequest
+      summary: Передача запроса на выполнение предусловий во внутренний контур
+      description: >-
+        Передаёт через ИШД идентификатор выбранной организации и коды обязательных предусловий,
+        для которых актуальный статус равен NOT_COMPLETED.
+      requestBody:
+        required: true
+        description: Идентификатор выбранной организации и коды предусловий, которые требуется выполнить.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PrerequisiteRequest'
+            example:
+              partnerId: "12345"
+              prerequisiteCodes:
+                - FPF
+                - KYC
+      responses:
+        '200':
+          description: Запрос успешно обработан; возвращены актуальные статусы всех обязательных предусловий.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PrerequisitesResponse'
+              example:
+                prerequisites:
+                  - code: CONFIDENTIALITY
+                    status: COMPLETED
+                  - code: FPF
+                    status: REQUEST_SENT
+                  - code: KYC
+                    status: REQUEST_SENT
+        '400':
+          description: Запрос не соответствует установленному контракту.
+        '401':
+          description: Не удалось подтвердить межсистемную авторизацию.
+        '403':
+          description: Вызывающая система не вправе выполнить операцию.
+        '404':
+          description: Запрашиваемая организация не найдена.
+        '409':
+          description: Запрос соответствует контракту, но противоречит текущему состоянию данных.
+        '500':
+          description: При обработке запроса произошла непредвиденная внутренняя ошибка.
+        '503':
+          description: ИШД временно не может обработать запрос.
+
+  /subparticipation/checklists:
+    get:
+      tags:
+        - SubparticipationEsb
+      operationId: getEsbChecklists
+      summary: Получение списка чек-листов из внутреннего контура
+      description: >-
+        Получает через ИШД полный список чек-листов выбранной организации. ИШД не выполняет
+        бизнес-логику обработки чек-листов; при отсутствии записей возвращается пустой массив.
+      parameters:
+        - name: partner
+          in: query
+          required: true
+          description: Идентификатор организации, для которой запрашивается реестр чек-листов.
+          schema:
+            type: string
+          example: "12345"
+      responses:
+        '200':
+          description: Реестр чек-листов успешно получен.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChecklistsResponse'
+              example:
+                checklists:
+                  - id: checklist-123
+                    number: null
+                    date: null
+                    priorityIndustries: []
+                    minimumParticipationAmount: 5000000
+                    status: DRAFT
+        '400':
+          description: Запрос не соответствует контракту либо параметр partner имеет некорректный формат.
+        '401':
+          description: Не удалось подтвердить межсистемную авторизацию.
+        '403':
+          description: Вызывающая система не вправе получить реестр чек-листов выбранной организации.
+        '404':
+          description: Организация с указанным идентификатором не найдена.
+        '500':
+          description: При обработке запроса произошла непредвиденная внутренняя ошибка.
+        '503':
+          description: ИШД или внутренний контур ВЭБ.РФ временно недоступен.
+    post:
+      tags:
+        - SubparticipationEsb
+      operationId: createEsbChecklist
+      summary: Создание чек-листа во внутреннем контуре
+      description: >-
+        Передаёт через ИШД данные нового чек-листа и создаёт его в статусе DRAFT либо сразу
+        направляет на рассмотрение в статусе SUBMITTED.
+      parameters:
+        - name: partner
+          in: query
+          required: true
+          description: Идентификатор организации, от имени которой создаётся чек-лист.
+          schema:
+            type: string
+          example: "12345"
+      requestBody:
+        required: true
+        description: Целевой статус и актуальные данные нового чек-листа.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChecklistCreateRequest'
+            example:
+              status: DRAFT
+              priorityIndustries: []
+              bankName: АО «Уральский-Банк»
+              minimumParticipationAmount: 5000000
+              maxBorrowerLimit: До 15% капитала банка
+              maxSubparticipationRate: КС + 5 п.п.
+              longTermParticipation: true
+              trancheBParticipation: true
+              investmentStageParticipation: true
+              projectRiskReadiness: true
+              acceptableSecurity: Залог основных активов проекта, поручительство спонсора проекта
+      responses:
+        '200':
+          description: Чек-лист создан в переданном целевом статусе; возвращён его идентификатор.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreateChecklistResponse'
+              example:
+                checklistId: checklist-123
+        '400':
+          description: Запрос не соответствует контракту либо тело содержит некорректные данные.
+        '401':
+          description: Не удалось подтвердить межсистемную авторизацию.
+        '403':
+          description: Вызывающая система не вправе выполнить операцию создания чек-листа.
+        '404':
+          description: Организация с указанным идентификатором не найдена.
+        '409':
+          description: Для выбранной организации уже существует чек-лист в неокончательном статусе.
+        '500':
+          description: При обработке запроса произошла непредвиденная внутренняя ошибка.
+        '503':
+          description: ИШД или внутренний контур ВЭБ.РФ временно недоступен.
+
+  /subparticipation/checklists/{checklistId}:
+    get:
+      tags:
+        - SubparticipationEsb
+      operationId: getEsbChecklist
+      summary: Получение выбранного чек-листа из внутреннего контура
+      description: >-
+        Получает через ИШД актуальные данные выбранного чек-листа для просмотра либо продолжения
+        редактирования черновика. ИШД не выполняет бизнес-логику обработки чек-листа.
+      parameters:
+        - name: checklistId
+          in: path
+          required: true
+          description: Уникальный идентификатор запрашиваемого чек-листа.
+          schema:
+            type: string
+          example: checklist-123
+        - name: partner
+          in: query
+          required: true
+          description: Идентификатор организации, к которой относится запрашиваемый чек-лист.
+          schema:
+            type: string
+          example: "12345"
+      responses:
+        '200':
+          description: Данные чек-листа успешно получены.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChecklistDetailsResponse'
+              example:
+                id: checklist-123
+                number: null
+                date: null
+                status: DRAFT
+                bankName: АО «Уральский-Банк»
+                priorityIndustries: []
+                minimumParticipationAmount: 5000000
+                maxBorrowerLimit: До 15% капитала банка
+                maxSubparticipationRate: КС + 5 п.п.
+                longTermParticipation: true
+                trancheBParticipation: true
+                investmentStageParticipation: true
+                projectRiskReadiness: true
+                acceptableSecurity: Залог основных активов проекта, поручительство спонсора проекта
+        '400':
+          description: Запрос не соответствует установленному контракту.
+        '401':
+          description: Не удалось подтвердить межсистемную авторизацию.
+        '403':
+          description: Вызывающая система не вправе получить данные указанного чек-листа.
+        '404':
+          description: Чек-лист с указанным идентификатором не найден.
+        '500':
+          description: При обработке запроса произошла непредвиденная внутренняя ошибка.
+        '503':
+          description: ИШД или внутренний контур ВЭБ.РФ временно недоступен.
+    put:
+      tags:
+        - SubparticipationEsb
+      operationId: updateEsbChecklist
+      summary: Обновление чек-листа во внутреннем контуре
+      description: >-
+        Передаёт через ИШД актуальные данные ранее созданного чек-листа и сохраняет его в DRAFT
+        либо направляет на рассмотрение посредством целевого статуса SUBMITTED.
+      parameters:
+        - name: checklistId
+          in: path
+          required: true
+          description: Уникальный идентификатор изменяемого чек-листа.
+          schema:
+            type: string
+          example: checklist-123
+      requestBody:
+        required: true
+        description: Целевой статус и актуальное состояние данных изменяемого чек-листа.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChecklistUpdateRequest'
+            example:
+              status: DRAFT
+              priorityIndustries: []
+              bankName: АО «Уральский-Банк»
+              minimumParticipationAmount: 5000000
+              maxBorrowerLimit: До 15% капитала банка
+              maxSubparticipationRate: КС + 5 п.п.
+              longTermParticipation: true
+              trancheBParticipation: true
+              investmentStageParticipation: true
+              projectRiskReadiness: true
+              acceptableSecurity: Залог основных активов проекта, поручительство спонсора проекта
+      responses:
+        '200':
+          description: Изменения чек-листа успешно сохранены; тело ответа отсутствует.
+        '400':
+          description: Запрос не соответствует контракту либо тело содержит некорректные данные.
+        '401':
+          description: Не удалось подтвердить межсистемную авторизацию.
+        '403':
+          description: Вызывающая система не вправе выполнить операцию изменения чек-листа.
+        '404':
+          description: Чек-лист с указанным идентификатором не найден.
+        '409':
+          description: Чек-лист находится в статусе, не допускающем внесение изменений.
+        '500':
+          description: При обработке запроса произошла непредвиденная внутренняя ошибка.
+        '503':
+          description: ИШД или внутренний контур ВЭБ.РФ временно недоступен.
+    delete:
+      tags:
+        - SubparticipationEsb
+      operationId: withdrawEsbChecklist
+      summary: Отзыв чек-листа во внутреннем контуре
+      description: >-
+        Передаёт через ИШД запрос на отзыв чек-листа в статусе SUBMITTED и переводит его
+        во внутреннем контуре в статус WITHDRAWN.
+      parameters:
+        - name: checklistId
+          in: path
+          required: true
+          description: Уникальный идентификатор отзываемого чек-листа.
+          schema:
+            type: string
+          example: checklist-123
+      responses:
+        '200':
+          description: Запрос на отзыв чек-листа успешно выполнен; тело ответа отсутствует.
+        '400':
+          description: checklistId отсутствует или передан в некорректном формате.
+        '404':
+          description: Чек-лист с указанным идентификатором не найден.
+        '409':
+          description: Чек-лист не находится в статусе SUBMITTED и не допускает отзыв.
+        '500':
+          description: При обработке запроса произошла внутренняя ошибка.
+        '503':
+          description: Внутренний контур ВЭБ.РФ временно недоступен.
+
+  /subparticipation/projects:
+    get:
+      tags:
+        - SubparticipationEsb
+      operationId: getEsbProjects
+      summary: Получение списка проектов из внутреннего контура
+      description: >-
+        Получает через ИШД список проектов, доступных выбранной организации по результатам обработки
+        ранее поданного чек-листа. При отсутствии проектов возвращается пустой массив.
+      parameters:
+        - name: partner
+          in: query
+          required: true
+          description: Идентификатор организации, от имени которой пользователь работает в текущем сеансе.
+          schema:
+            type: string
+          example: "12345"
+      responses:
+        '200':
+          description: Актуальный список проектов успешно получен из внутреннего контура.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectsResponse'
+              example:
+                projects:
+                  - id: "101"
+                    name: Строительство индустриального парка
+                    status: AVAILABLE
+                    description: Проект предусматривает строительство современного индустриального парка класса А
+                  - id: "102"
+                    name: Синдицированное финансирование девелоперского проекта
+                    status: UNAVAILABLE
+                    description: Проект предусматривает организацию синдицированного финансирования
+        '400':
+          description: Запрос не соответствует установленному контракту.
+        '401':
+          description: Не удалось подтвердить межсистемную авторизацию.
+        '403':
+          description: Вызывающая система не имеет права выполнить операцию.
+        '404':
+          description: Указанная организация или пользователь не найдены.
+        '500':
+          description: При обработке запроса произошла непредвиденная внутренняя ошибка.
+        '503':
+          description: ИШД временно не может обработать запрос.
+
+  /api/subparticipation/project-details:
+    get:
+      tags:
+        - SubparticipationEsb
+      operationId: getEsbProjectDetails
+      summary: Получение подробных данных проекта из внутреннего контура
+      description: >-
+        Получает через ИШД основные сведения, ключевые показатели и доступные транши выбранного
+        проекта для указанной организации.
+      parameters:
+        - name: partner
+          in: query
+          required: true
+          description: Идентификатор организации, от имени которой пользователь работает в текущем сеансе.
+          schema:
+            type: string
+          example: "12345"
+        - name: project
+          in: query
+          required: true
+          description: Идентификатор выбранного проекта.
+          schema:
+            type: string
+          example: "101"
+      responses:
+        '200':
+          description: Подробные данные выбранного проекта успешно получены из внутреннего контура.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectDetailsResponse'
+              example:
+                id: "101"
+                name: Строительство индустриального парка
+                status: AVAILABLE
+                description: Проект предусматривает строительство современного индустриального парка класса А
+                totalCost: 1000000000
+                currency: RUB
+                fundingPeriod: 60
+                loanAmount: 750000000
+                projectType: Инвестиционный проект
+                industry: Промышленность
+                location: Московская область
+                beneficiary: АО «Инвестор»
+                startDate: '2026-01-01'
+                endDate: '2030-12-31'
+                participants:
+                  - ВЭБ.РФ
+                  - АО Банк
+                interestRate: 6.75
+                economyDirection: Развитие инфраструктуры
+                borrower: ООО «Проект»
+                projectPhase: Строительство
+                plannedCommissioningDate: '2028-12-31'
+                actualCommissioningDate: null
+                imageUrl: https://example.com/project.jpg
+                tranches:
+                  - id: tranche-1
+                    name: Транш A
+                    amount: 150000000
+                    interestRate: 6.75
+                    loanTerm: 36
+                    currentDebt: 100000000
+                    status: AVAILABLE
+        '400':
+          description: Запрос не соответствует установленному контракту.
+        '401':
+          description: Не удалось подтвердить межсистемную авторизацию.
+        '403':
+          description: Пользователю Банка недоступен запрашиваемый проект.
+        '404':
+          description: Указанная организация, пользователь или проект не найдены.
+        '500':
+          description: При обработке запроса произошла непредвиденная внутренняя ошибка.
+        '503':
+          description: ИШД временно не может обработать запрос.
+
+  /api/subparticipation/project-tranche-details:
+    get:
+      tags:
+        - SubparticipationEsb
+      operationId: getEsbProjectTrancheDetails
+      summary: Получение подробных данных транша из внутреннего контура
+      description: Получает через ИШД детальную информацию по выбранному траншу проекта.
+      parameters:
+        - name: partner
+          in: query
+          required: true
+          description: Идентификатор организации, от имени которой пользователь работает в текущем сеансе.
+          schema:
+            type: string
+          example: "12345"
+        - name: tranche
+          in: query
+          required: true
+          description: Идентификатор выбранного транша.
+          schema:
+            type: string
+          example: "1"
+      responses:
+        '200':
+          description: Подробные данные выбранного транша успешно получены из внутреннего контура.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TrancheDetailsResponse'
+              example:
+                id: "1"
+                name: Транш A
+                status: AVAILABLE
+                interestRate: 6.75
+                creditLimit: 150000000.00
+                currency: RUB
+                loanEndDate: '2028-03-31'
+                minimumParticipationAmount: 5000000.00
+                availableParticipationAmount: 45000000.00
+                collateral:
+                  - Залог недвижимости (складские помещения, 45 000 кв. м)
+                  - Поручительство АО «ГарантИнвест»
+                  - Залог оборудования (линия розлива, 5 ед.)
+                gracePeriod: 6
+                principalRepayment: Ежемесячно, равными долями, начиная с 7-го месяца
+                interestPayment: Ежемесячно, не позднее 25-го числа
+                firstPaymentDate: '2025-10-25'
+                finalRepaymentDate: '2028-03-31'
+                projectId: "101"
+        '400':
+          description: Запрос не соответствует установленному контракту.
+        '401':
+          description: Не удалось подтвердить межсистемную авторизацию.
+        '403':
+          description: Пользователю Банка недоступен запрашиваемый транш проекта.
+        '404':
+          description: Указанная организация, пользователь или транш не найдены.
+        '500':
+          description: При обработке запроса произошла непредвиденная внутренняя ошибка.
+        '503':
+          description: ИШД временно не может обработать запрос.
+
+  /api/subparticipation/access-project-dossier:
+    post:
+      tags:
+        - SubparticipationEsb
+      operationId: requestEsbProjectDossierAccess
+      summary: Передача запроса на предоставление доступа к досье проекта
+      description: >-
+        Передаёт через ИШД во внутренний контур ВЭБ.РФ запрос выбранной организации на предоставление
+        доступа к досье выбранного проекта и возвращает результат регистрации запроса.
+      requestBody:
+        required: true
+        description: Идентификаторы организации и проекта, а также статус проекта после направления запроса доступа к досье.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProjectDossierAccessRequest'
+            example:
+              partnerId: "12345"
+              projectId: "101"
+              status: REQUESTED
+      responses:
+        '201':
+          description: Запрос на предоставление доступа к досье успешно зарегистрирован; тело ответа отсутствует.
+        '400':
+          description: Запрос не соответствует установленному контракту.
+        '401':
+          description: Не удалось подтвердить авторизацию пользователя.
+        '403':
+          description: Авторизованный пользователь не вправе выполнить операцию.
+        '404':
+          description: Запрашиваемая организация не найдена.
+        '409':
+          description: Запрос соответствует контракту, но противоречит текущему состоянию данных.
+        '500':
+          description: При обработке запроса произошла непредвиденная внутренняя ошибка.
+        '503':
+          description: Операция временно не может быть выполнена.
+
+  /api/subparticipation/dossier/request-more-info:
+    post:
+      tags:
+        - SubparticipationEsb
+      operationId: requestEsbDossierMoreInfo
+      summary: Передача запроса дополнительной информации или документов во внутренний контур ВЭБ.РФ
+      description: >-
+        Передаёт через ИШД во внутренний контур ВЭБ.РФ сформированный backend запрос на предоставление
+        дополнительной информации или документов по выбранному проекту.
+      requestBody:
+        required: true
+        description: Организация, проект и текст запроса дополнительной информации или документов.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DossierMoreInfoRequest'
+            example:
+              partnerId: "12345"
+              projectId: "101"
+              comment: Просим предоставить актуальный график погашения и документы по обеспечению.
+      responses:
+        '201':
+          description: Запрос дополнительной информации или документов успешно зарегистрирован; тело ответа отсутствует.
+        '400':
+          description: Один из обязательных параметров отсутствует или передан в некорректном формате либо comment не заполнен.
+        '401':
+          description: Не удалось подтвердить межсистемную авторизацию.
+        '403':
+          description: Вызывающая система не имеет права выполнить операцию либо организации недоступно досье проекта.
+        '404':
+          description: Указанная организация, пользователь или проект не найдены.
+        '409':
+          description: Регистрация запроса противоречит текущему состоянию проекта или досье.
+        '500':
+          description: При обработке или регистрации запроса произошла внутренняя ошибка.
+        '503':
+          description: ИШД или внутренний контур ВЭБ.РФ временно недоступны.
+
+  /subparticipation/projects/{projectId}/indicative-request-context:
+    get:
+      tags:
+        - SubparticipationEsb
+      operationId: getEsbIndicativeRequestContext
+      summary: Получение контекста заявления на индикативные условия
+      description: >-
+        Получает из внутреннего контура актуальные данные проекта и его траншей. Backend использует
+        projectStatus и статусы траншей для проверки возможности подачи заявления, а FE передаёт
+        только доступные для выбора транши без технических статусов.
+      parameters:
+        - name: projectId
+          in: path
+          required: true
+          description: Идентификатор проекта.
+          schema:
+            type: string
+          example: "101"
+        - name: partner
+          in: query
+          required: true
+          description: Идентификатор выбранной организации.
+          schema:
+            type: string
+          example: "12345"
+      responses:
+        '200':
+          description: Данные проекта и траншей успешно получены из внутреннего контура.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IndicativeRequestContextResponse'
+              example:
+                projectName: Строительство индустриального парка
+                projectStatus: PROVIDED
+                tranches:
+                  - trancheId: tranche-1
+                    trancheName: Транш А
+                    trancheStatus: AVAILABLE
+                    currentDebt: 300000000000
+                    indicativeRate: "16,5% годовых"
+                    financingTerm: 36
+                    minimumParticipationAmount: 250000
+                    availableParticipationAmount: 30000000
+                  - trancheId: tranche-2
+                    trancheName: Транш Б
+                    trancheStatus: UNAVAILABLE
+                    currentDebt: 200000000000
+                    indicativeRate: "15,8% годовых"
+                    financingTerm: 24
+                    minimumParticipationAmount: 250000
+                    availableParticipationAmount: 20000000
+        '400':
+          description: Параметр projectId или partner отсутствует либо передан в некорректном формате.
+        '404':
+          description: Организация или проект не найдены.
+        '500':
+          description: При обработке запроса произошла внутренняя ошибка.
+        '503':
+          description: Внутренний контур ВЭБ.РФ временно недоступен.
+
+  /subparticipation/indicative-requests:
+    post:
+      tags:
+        - SubparticipationEsb
+      operationId: createEsbIndicativeRequest
+      summary: Передача заявления на индикативные условия во внутренний контур
+      description: >-
+        Создаёт во внутреннем контуре одно заявление по одному или нескольким траншам проекта,
+        формирует одну запись реестра сделок и возвращает общий participationId. Черновик и подписание
+        УКЭП не используются.
+      parameters:
+        - name: partner
+          in: query
+          required: true
+          description: Идентификатор организации, от имени которой направляется заявление.
+          schema:
+            type: string
+          example: "12345"
+      requestBody:
+        required: true
+        description: Идентификатор проекта и непустой массив выбранных траншей с суммой участия по каждому.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IndicativeRequestCreateRequest'
+            example:
+              projectId: "101"
+              tranches:
+                - trancheId: tranche-1
+                  participationAmount: 10000000
+                - trancheId: tranche-2
+                  participationAmount: 15000000
+      responses:
+        '200':
+          description: Заявление успешно создано и направлено во внутреннем контуре.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreateIndicativeRequestResponse'
+              example:
+                participationId: participation-123
+        '400':
+          description: >-
+            Запрос не соответствует контракту; не выбран ни один транш; один транш передан несколько
+            раз; выбранные транши не относятся к указанному проекту; желаемая сумма хотя бы по одному
+            траншу не соответствует установленным ограничениям.
+        '404':
+          description: Организация, проект или хотя бы один из выбранных траншей не найдены.
+        '409':
+          description: >-
+            Доступ к досье проекта не предоставлен, хотя бы один выбранный транш недоступен для
+            субучастия либо текущее состояние процесса не допускает подачу нового заявления.
+        '500':
+          description: При обработке запроса произошла внутренняя ошибка.
+        '503':
+          description: Внутренний контур ВЭБ.РФ временно недоступен.
+
+  /subparticipation/participations:
+    get:
+      tags:
+        - SubparticipationEsb
+      operationId: getEsbParticipations
+      summary: Получение реестра сделок субучастия из внутреннего контура
+      description: >-
+        Получает через ИШД полный реестр процессов участия выбранной организации. Каждая запись
+        соответствует одной сделке и содержит один или несколько выбранных траншей; фильтрация,
+        сортировка, распределение по вкладкам и пагинация не выполняются.
+      parameters:
+        - name: partner
+          in: query
+          required: true
+          description: Идентификатор организации, для которой запрашивается реестр сделок субучастия.
+          schema:
+            type: string
+          example: "12345"
+      responses:
+        '200':
+          description: Реестр сделок субучастия успешно получен из внутреннего контура.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ParticipationsResponse'
+              example:
+                participations:
+                  - participationId: participation-123
+                    number: ЗИУ-000123
+                    date: 21.09.2026
+                    projectName: Строительство индустриального парка
+                    tranches:
+                      - trancheId: tranche-1
+                        trancheType: Транш А
+                        participationAmount: 10000000
+                      - trancheId: tranche-2
+                        trancheType: Транш Б
+                        participationAmount: 15000000
+                    stage: INDICATIVE_REQUEST
+                    status: INDICATIVE_REQUEST_SUBMITTED
+        '400':
+          description: Параметры запроса некорректны либо указанный статус не относится к выбранному этапу.
+        '401':
+          description: Не удалось подтвердить межсистемную авторизацию.
+        '403':
+          description: Вызывающая система не имеет права получить записи выбранной организации.
+        '404':
+          description: Организация с указанным идентификатором не найдена.
+        '500':
+          description: При обработке запроса произошла внутренняя ошибка.
+        '503':
+          description: Внутренний контур ВЭБ.РФ временно недоступен.
+
+  /subparticipation/participations/{participationId}/history:
+    get:
+      tags:
+        - SubparticipationEsb
+      operationId: getEsbParticipationHistory
+      summary: Получение истории сделки из внутреннего контура
+      description: >-
+        Получает через ИШД проект, все транши и полную историю выбранной сделки по всем этапам
+        процесса. Содержимое связанных файлов в ответ не включается.
+      parameters:
+        - name: participationId
+          in: path
+          required: true
+          description: Идентификатор сделки субучастия, для которой требуется получить историю.
+          schema:
+            type: string
+          example: participation-123
+      responses:
+        '200':
+          description: История сделки успешно получена из внутреннего контура.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ParticipationHistoryResponse'
+              example:
+                projectName: Строительство индустриального парка
+                tranches:
+                  - trancheId: tranche-1
+                    trancheType: Транш А
+                  - trancheId: tranche-2
+                    trancheType: Транш Б
+                events:
+                  - dateTime: "2026-09-21T12:00:00"
+                    action: Заявление направлено
+                    fileId: file-123
+        '400':
+          description: participationId передан в некорректном формате.
+        '401':
+          description: Не удалось подтвердить авторизацию вызывающей системы.
+        '403':
+          description: Вызывающая система не имеет права выполнить операцию.
+        '404':
+          description: Сделка с указанным participationId не найдена.
+        '500':
+          description: При обработке запроса произошла непредвиденная внутренняя ошибка.
+        '503':
+          description: ИШД или внутренний контур ВЭБ.РФ временно недоступны.
+
+  /subparticipation/participations/{participationId}/indicative-request:
+    get:
+      tags:
+        - SubparticipationEsb
+      operationId: getEsbIndicativeRequestCard
+      summary: Получение карточки заявления из внутреннего контура
+      description: >-
+        Получает через ИШД карточку заявления на предоставление индикативных условий на этапе
+        INDICATIVE_REQUEST, включая данные всех траншей и идентификатор единого PDF-файла заявления.
+      parameters:
+        - name: participationId
+          in: path
+          required: true
+          description: Идентификатор сделки субучастия, для которой запрашивается заявление.
+          schema:
+            type: string
+          example: participation-123
+      responses:
+        '200':
+          description: Карточка заявления успешно получена из внутреннего контура.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IndicativeRequestCardResponse'
+              example:
+                requestNumber: IND-123
+                status: INDICATIVE_REQUEST_SUBMITTED
+                projectName: Строительство индустриального парка
+                tranches:
+                  - trancheId: tranche-1
+                    trancheName: Транш А
+                    currentDebt: 300000000000
+                    indicativeRate: "16,5% годовых"
+                    financingTerm: 36
+                    minimumParticipationAmount: 250000
+                    availableParticipationAmount: 30000000
+                    participationAmount: 10000000
+                  - trancheId: tranche-2
+                    trancheName: Транш Б
+                    currentDebt: 200000000000
+                    indicativeRate: "15,8% годовых"
+                    financingTerm: 24
+                    minimumParticipationAmount: 250000
+                    availableParticipationAmount: 25000000
+                    participationAmount: 15000000
+                fileId: file-123
+        '400':
+          description: participationId передан в некорректном формате.
+        '401':
+          description: Не удалось подтвердить авторизацию вызывающей системы.
+        '403':
+          description: Вызывающая система не имеет права выполнить операцию.
+        '404':
+          description: Сделка или заявление не найдены.
+        '409':
+          description: Текущий этап сделки не соответствует этапу INDICATIVE_REQUEST.
+        '500':
+          description: При обработке запроса произошла непредвиденная внутренняя ошибка.
+        '503':
+          description: ИШД или внутренний контур ВЭБ.РФ временно недоступны.
+
+    delete:
+      tags:
+        - SubparticipationEsb
+      operationId: withdrawEsbIndicativeRequest
+      summary: Отзыв заявления на индикативные условия во внутреннем контуре
+      description: >-
+        Отзывает во внутреннем контуре заявление в статусе INDICATIVE_REQUEST_SUBMITTED, переводит
+        его в INDICATIVE_REQUEST_DECLINED и фиксирует дату и время отзыва.
+      parameters:
+        - name: participationId
+          in: path
+          required: true
+          description: Идентификатор сделки субучастия, заявление по которой необходимо отозвать.
+          schema:
+            type: string
+          example: participation-123
+      responses:
+        '200':
+          description: Заявление успешно отозвано; тело ответа отсутствует.
+        '400':
+          description: Передан некорректный participationId.
+        '401':
+          description: Запрос не авторизован.
+        '403':
+          description: Отсутствуют полномочия на выполнение операции.
+        '404':
+          description: Сделка или заявление по указанному participationId не найдены.
+        '409':
+          description: Актуальный статус заявления не допускает отзыв либо заявление уже отозвано.
+        '500':
+          description: Внутренняя ошибка при выполнении операции.
+        '503':
+          description: Внутренний сервис временно недоступен.
+
+  /subparticipation/participations/{participationId}/indicative-terms:
+    get:
+      tags:
+        - SubparticipationEsb
+      operationId: getEsbIndicativeTermsCard
+      summary: Получение карточки индикативных условий из внутреннего контура
+      description: >-
+        Получает через ИШД карточку индикативных условий для выбранной сделки и список файлов,
+        доступных для скачивания существующим механизмом.
+      parameters:
+        - name: participationId
+          in: path
+          required: true
+          description: Идентификатор сделки субучастия.
+          schema:
+            type: string
+          example: participation-123
+      responses:
+        '200':
+          description: Карточка индикативных условий успешно получена из внутреннего контура.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IndicativeTermsCardResponse'
+              example:
+                status: INDICATIVE_TERMS_PROVIDED
+                files:
+                  - fileId: file-123
+                    fileName: Индикативные условия.pdf
+        '400':
+          description: Передан некорректный participationId.
+        '401':
+          description: Запрос не авторизован.
+        '403':
+          description: Отсутствуют полномочия на выполнение запроса.
+        '404':
+          description: Сделка или индикативные условия по указанному participationId не найдены.
+        '500':
+          description: Внутренняя ошибка при обработке запроса.
+        '503':
+          description: Внутренний сервис временно недоступен.
+
+  /subparticipation/participations/{participationId}/indicative-terms/decision:
+    post:
+      tags:
+        - SubparticipationEsb
+      operationId: decideEsbIndicativeTerms
+      summary: Передача решения по индикативным условиям во внутренний контур
+      description: >-
+        Передаёт решение пользователя по условиям в статусе INDICATIVE_TERMS_PROVIDED. REQUEST_PROPOSAL
+        переводит сделку на этап PROPOSAL, а REJECT отклоняет индикативные условия.
+      parameters:
+        - name: participationId
+          in: path
+          required: true
+          description: Идентификатор сделки субучастия.
+          schema:
+            type: string
+          example: participation-123
+      requestBody:
+        required: true
+        description: Решение пользователя по предоставленным индикативным условиям.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IndicativeTermsDecisionRequest'
+            example:
+              decision: REQUEST_PROPOSAL
+      responses:
+        '200':
+          description: Решение по индикативным условиям успешно принято; тело ответа отсутствует.
+        '400':
+          description: Передан некорректный participationId или недопустимое значение decision.
+        '401':
+          description: Запрос не авторизован.
+        '403':
+          description: Отсутствуют полномочия на выполнение операции.
+        '404':
+          description: Сделка или индикативные условия по указанному participationId не найдены.
+        '409':
+          description: Актуальный статус индикативных условий не допускает выполнение операции.
+        '500':
+          description: Внутренняя ошибка при обработке решения.
+        '503':
+          description: Внутренний сервис временно недоступен.
+
+  /subparticipation/participations/{participationId}/draft-proposal:
+    get:
+      tags:
+        - SubparticipationEsb
+      operationId: getEsbDraftProposal
+      summary: Получение карточки проекта Предложения из внутреннего контура ВЭБ.РФ
+      description: >-
+        Передаёт через ИШД принятый от backend запрос на получение детальной информации по проекту
+        Предложения для выбранной сделки из реестра «Сделки субучастия».
+      parameters:
+        - name: participationId
+          in: path
+          required: true
+          description: Идентификатор сделки субучастия, для которой запрашивается карточка проекта Предложения.
+          schema:
+            type: string
+          example: "301"
+      responses:
+        '200':
+          description: Запрос успешно обработан, возвращена детальная информация по проекту Предложения.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DraftProposalResponse'
+              example:
+                id: "301"
+                status: PROPOSAL_DRAFT_CREATED
+                deadlineDate: 17.07.2026
+                isTermsAccepted: false
+                isRisksAcknowledged: false
+                isDataConfirmed: false
+                projectFileId: string
+                projectFileName: string
+                projectFileFormat: string
+                projectFileStatus: string
+                signedBy: string
+                comment: string
+                projectDocuments:
+                  - id: "401"
+                    code: PASS
+                    name: Подтверждение о заключении сделки субучастия
+                    typeId: "1"
+                  - id: "402"
+                    code: BUS_PLAN
+                    name: Общие условия
+                    typeId: "2"
+        '400':
+          description: Запрос не соответствует установленному контракту.
+        '401':
+          description: Не удалось подтвердить межсистемную авторизацию.
+        '403':
+          description: Пользователю Банка недоступен запрашиваемый проект.
+        '404':
+          description: Указанная организация или Пользователь не найдены.
+        '500':
+          description: При обработке запроса произошла непредвиденная внутренняя ошибка.
+        '503':
+          description: ИШД временно не может обработать запрос.
+
+  /subparticipation/participations/{participationId}/draft-proposal-files:
+    get:
+      tags:
+        - SubparticipationEsb
+      operationId: getEsbDraftProposalFiles
+      summary: Получение списка приложений в пакете Предложения из внутреннего контура ВЭБ.РФ
+      description: >-
+        Передаёт через ИШД принятый от backend запрос на получение списка приложений по проекту
+        Предложения для выбранной сделки из реестра «Сделки субучастия».
+      parameters:
+        - name: participationId
+          in: path
+          required: true
+          description: Идентификатор сделки субучастия, для которой запрашивается список приложений проекта Предложения.
+          schema:
+            type: string
+          example: "301"
+      responses:
+        '200':
+          description: Запрос успешно обработан, возвращён список приложений по проекту Предложения.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DraftProposalFilesResponse'
+              example:
+                id: "301"
+                packageDocuments:
+                  - id: "502"
+                    name: Дополнительное соглашение
+                    pageCount: 6
+                    fileName: additional_agreement.pdf
+                    fileFormat: " pdf "
+                    fileStatus: PENDING
+                  - id: "503"
+                    name: График платежей
+                    pageCount: 3
+                    fileName: payment_schedule.pdf
+                    fileFormat: pdf
+                    fileStatus: APPROVED
+        '400':
+          description: Запрос не соответствует установленному контракту.
+        '401':
+          description: Не удалось подтвердить межсистемную авторизацию.
+        '403':
+          description: Пользователю Банка недоступен запрашиваемый проект.
+        '404':
+          description: Указанная организация или Пользователь не найдены.
+        '500':
+          description: При обработке запроса произошла непредвиденная внутренняя ошибка.
+        '503':
+          description: ИШД временно не может обработать запрос.
+
+  /subparticipation/participations/{participationId}/draft-proposal/package:
+    post:
+      tags:
+        - SubparticipationEsb
+      operationId: saveEsbDraftProposalConfirmations
+      summary: Сохранение признаков ознакомления и подтверждения по проекту Предложения во внутреннем контуре ВЭБ.РФ
+      description: >-
+        Передаёт через ИШД и сохраняет во внутреннем контуре ВЭБ.РФ признаки, указанные Пользователем
+        Банка на первом шаге формирования Предложения. После успешного сохранения backend системы
+        «Мой ВЭБ.РФ» формирует опись и итоговый PDF-файл; ИШД и внутренний контур в формировании
+        итогового файла не участвуют.
+      parameters:
+        - name: participationId
+          in: path
+          required: true
+          description: Идентификатор сделки субучастия, для которой сохраняются признаки по проекту Предложения.
+          schema:
+            type: string
+          example: "301"
+      requestBody:
+        required: true
+        description: Обязательные признаки ознакомления с условиями и рисками и подтверждения достоверности сведений.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DraftProposalPackageRequest'
+            example:
+              isTermsAccepted: true
+              isRisksAcknowledged: true
+              isDataConfirmed: true
+      responses:
+        '204':
+          description: Запрос успешно обработан, пакет Предложения сформирован; тело ответа отсутствует.
+        '400':
+          description: Запрос не соответствует установленному контракту.
+        '401':
+          description: Не удалось подтвердить авторизацию Пользователя.
+        '403':
+          description: Авторизованный Пользователь не имеет права выполнить операцию.
+        '404':
+          description: Запрашиваемая организация не найдена.
+        '409':
+          description: Запрос соответствует контракту, но противоречит текущему состоянию данных.
+        '500':
+          description: При обработке запроса произошла непредвиденная внутренняя ошибка.
+        '503':
+          description: Операция временно не может быть выполнена.
+
+  /subparticipation/participations/{participationId}/package-proposal/send:
+    post:
+      tags:
+        - SubparticipationEsb
+      operationId: sendEsbProposalPackage
+      summary: Направление подписанного итогового PDF-файла и МЧД в Банк из внутреннего контура ВЭБ.РФ
+      description: >-
+        Передаёт через ИШД принятый от backend запрос на направление подписанного пакета Предложения
+        в Банк для выбранной сделки субучастия.
+      parameters:
+        - name: participationId
+          in: path
+          required: true
+          description: Идентификатор сделки субучастия, по которой направляется подписанный пакет Предложения.
+          schema:
+            type: string
+          example: "301"
+      requestBody:
+        required: true
+        description: Статус проекта Предложения при его направлении в Банк.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProposalPackageSendRequest'
+            example:
+              status: PROPOSAL_SUBMITTED
+      responses:
+        '204':
+          description: Запрос успешно обработан, подписанный пакет Предложения направлен в Банк; тело ответа отсутствует.
+        '400':
+          description: Запрос не соответствует установленному контракту.
+        '401':
+          description: Не удалось подтвердить авторизацию Пользователя.
+        '403':
+          description: Авторизованный Пользователь не имеет права выполнить операцию.
+        '404':
+          description: Запрашиваемая организация не найдена.
+        '409':
+          description: Запрос соответствует контракту, но противоречит текущему состоянию данных.
+        '500':
+          description: При обработке запроса произошла непредвиденная внутренняя ошибка.
+        '503':
+          description: Операция временно не может быть выполнена.
+
+components:
+  schemas:
+    PrerequisiteCode:
+      type: string
+      description: Код обязательного предусловия подключения организации.
+      enum:
+        - CONFIDENTIALITY
+        - FPF
+        - KYC
+
+    Prerequisite:
+      type: object
+      description: Обязательное предусловие подключения организации и его актуальный статус.
+      required:
+        - code
+        - status
+      properties:
+        code:
+          description: Код обязательного предусловия подключения организации.
+          type: string
+          enum:
+            - CONFIDENTIALITY
+            - FPF
+            - KYC
+        status:
+          description: Актуальное состояние обязательного предусловия.
+          type: string
+          enum:
+            - NOT_COMPLETED
+            - REQUEST_SENT
+            - COMPLETED
+
+    SubparticipationDetails:
+      type: object
+      description: Сведения о подключении выбранной организации к Платформе субучастия.
+      required:
+        - hasWorkspaceAccess
+        - prerequisites
+      properties:
+        hasWorkspaceAccess:
+          type: boolean
+          description: Признак подключения организации к Платформе субучастия.
+        prerequisites:
+          type: array
+          description: Перечень обязательных предусловий подключения и их актуальных статусов.
+          items:
+            $ref: '#/components/schemas/Prerequisite'
+
+    CounterpartyDetailsResponseExtension:
+      type: object
+      description: >-
+        Описанный в исходном документе фрагмент существующего ответа метода получения сведений о
+        контрагенте; остальные поля существующего ответа интеграционной спецификацией не предоставлены.
+      required:
+        - subparticipation
+      properties:
+        subparticipation:
+          description: Сведения о подключении выбранной организации к Платформе субучастия.
+          allOf:
+            - $ref: '#/components/schemas/SubparticipationDetails'
+      additionalProperties: true
+      example:
+        subparticipation:
+          hasWorkspaceAccess: false
+          prerequisites:
+            - code: CONFIDENTIALITY
+              status: COMPLETED
+            - code: FPF
+              status: REQUEST_SENT
+            - code: KYC
+              status: NOT_COMPLETED
+
+    ConnectionApplication:
+      type: object
+      description: Заявление выбранной организации на подключение к Платформе.
+      required:
+        - id
+        - date
+        - status
+      properties:
+        id:
+          type: string
+          description: Идентификатор заявления.
+          example: application-123
+        number:
+          type: string
+          description: Номер заявления; отсутствует, если номер ещё не присвоен.
+          example: "1234"
+        date:
+          type: string
+          description: Дата создания заявления в формате ДД.ММ.ГГГГ.
+          pattern: '^(0[1-9]|[12][0-9]|3[01])\.(0[1-9]|1[0-2])\.[0-9]{4}$'
+          example: 31.08.2026
+        status:
+          type: string
+          description: Текущий статус заявления.
+          example: IN_REVIEW
+
+    ConnectionApplicationsResponse:
+      type: object
+      description: Полный список заявлений выбранной организации.
+      required:
+        - applications
+      properties:
+        applications:
+          type: array
+          description: Массив заявлений выбранной организации; при отсутствии заявлений возвращается пустой массив.
+          items:
+            $ref: '#/components/schemas/ConnectionApplication'
+
+    EligibleConnectionUser:
+      type: object
+      description: Пользователь организации без доступа к рабочему контуру Платформы.
+      required:
+        - id
+        - role
+        - fullName
+      properties:
+        id:
+          type: string
+          description: Уникальный идентификатор пользователя.
+          example: user-123
+        role:
+          type: string
+          description: Код роли пользователя.
+          example: EMPLOYEE
+        fullName:
+          type: string
+          description: Фамилия, имя и отчество пользователя.
+          example: Петров Пётр Петрович
+        position:
+          type: string
+          description: Должность пользователя; поле может отсутствовать.
+          example: Главный специалист
+        phone:
+          type: string
+          description: Номер телефона пользователя; поле может отсутствовать.
+          example: "+7 900 000-00-00"
+        email:
+          type: string
+          description: Адрес электронной почты пользователя; поле может отсутствовать.
+          example: user@example.com
+
+    EligibleUsersResponse:
+      type: object
+      description: Пользователи выбранной организации, которых можно включить в заявление.
+      required:
+        - eligibleUsers
+      properties:
+        eligibleUsers:
+          type: array
+          description: >-
+            Пользователи организации, которым ещё не предоставлен доступ к Платформе; при отсутствии
+            возвращается пустой массив.
+          items:
+            $ref: '#/components/schemas/EligibleConnectionUser'
+
+    ConnectionApplicationConfirmations:
+      type: object
+      description: Признаки подтверждений, отображаемых на первом шаге заявления.
+      required:
+        - rulesAccepted
+        - bankRequirementsMet
+        - hasFpfAgreement
+        - hasConfidentialityAgreement
+        - identificationCompleted
+        - personalDataRequirementsMet
+      properties:
+        rulesAccepted:
+          type: boolean
+          description: Признак ознакомления Заявителя ПУСК с условиями Порядка и согласия с ними.
+        bankRequirementsMet:
+          type: boolean
+          description: >-
+            Признак наличия у Заявителя ПУСК банковской лицензии и подключения к КИС «Мой ВЭБ.РФ»
+            в качестве Участника электронного взаимодействия.
+        hasFpfAgreement:
+          type: boolean
+          description: >-
+            Признак того, что Заявитель ПУСК является стороной соглашения об участии в программе
+            «Фабрика проектного финансирования».
+        hasConfidentialityAgreement:
+          type: boolean
+          description: >-
+            Признак заключения соглашения, предусматривающего конфиденциальность при взаимодействии
+            на Платформе.
+        identificationCompleted:
+          type: boolean
+          description: >-
+            Признак завершения идентификации Заявителя ПУСК, его представителей, выгодоприобретателей
+            и бенефициарных владельцев.
+        personalDataRequirementsMet:
+          type: boolean
+          description: >-
+            Признак наличия правовых оснований для обработки персональных данных подключаемых
+            работников и их уведомления о такой обработке ВЭБ.РФ.
+
+    ConnectionApplicationDraftRequest:
+      type: object
+      description: Данные первого шага создаваемого или изменяемого черновика заявления.
+      required:
+        - userIds
+        - confirmations
+      properties:
+        userIds:
+          type: array
+          description: >-
+            Идентификаторы пользователей, выбранных для подключения к Платформе. При сохранении
+            незаполненного черновика допускается пустой массив.
+          items:
+            type: string
+            description: Идентификатор подключаемого пользователя.
+        confirmations:
+          description: >-
+            Набор обязательных полей подтверждения; при сохранении черновика их значения могут быть false.
+          allOf:
+            - $ref: '#/components/schemas/ConnectionApplicationConfirmations'
+
+    CreateConnectionApplicationResponse:
+      type: object
+      description: Результат создания нового заявления во внутреннем контуре в статусе DRAFT.
+      required:
+        - applicationId
+      properties:
+        applicationId:
+          type: string
+          description: Уникальный идентификатор созданного заявления.
+          example: application-123
+
+    ConnectionApplicationStatusUpdateRequest:
+      type: object
+      description: Запрос на фиксацию направления заявления во внутреннем контуре.
+      required:
+        - status
+      properties:
+        status:
+          type: string
+          description: Устанавливаемый статус заявления; единственное допустимое значение — SUBMITTED.
+          enum:
+            - SUBMITTED
+
+    ConnectionApplicationData:
+      type: object
+      description: Сохранённые данные заявления из внутреннего контура.
+      required:
+        - userIds
+        - confirmations
+      properties:
+        userIds:
+          type: array
+          description: Идентификаторы пользователей, выбранных для подключения к Платформе.
+          items:
+            type: string
+            description: Идентификатор выбранного пользователя.
+        confirmations:
+          description: Сохранённые значения признаков подтверждения.
+          allOf:
+            - $ref: '#/components/schemas/ConnectionApplicationConfirmations'
+
+    ConnectionApplicationDetailsResponse:
+      type: object
+      description: Актуальные данные ранее созданного заявления без документов.
+      required:
+        - applicationId
+        - date
+        - status
+        - applicationData
+      properties:
+        applicationId:
+          type: string
+          description: Уникальный идентификатор заявления.
+          example: application-123
+        number:
+          type: string
+          description: Номер заявления; может отсутствовать, если ещё не присвоен.
+          example: "1234"
+        date:
+          type: string
+          description: Дата заявления.
+          example: 02.09.2026
+        status:
+          type: string
+          description: Актуальный статус заявления.
+          enum:
+            - DRAFT
+            - SUBMITTED
+            - IN_REVIEW
+            - WITHDRAWN
+            - REJECTED
+            - APPROVED
+        applicationData:
+          description: Сохранённые данные заявления.
+          allOf:
+            - $ref: '#/components/schemas/ConnectionApplicationData'
+
+    PrerequisiteRequest:
+      type: object
+      description: Запрос на выполнение обязательных предусловий выбранной организации.
+      required:
+        - partnerId
+        - prerequisiteCodes
+      properties:
+        partnerId:
+          type: string
+          description: Идентификатор организации, от имени которой пользователь работает в текущем сеансе.
+        prerequisiteCodes:
+          type: array
+          minItems: 1
+          description: Коды невыполненных предусловий со статусом NOT_COMPLETED, по которым направляется запрос.
+          items:
+            $ref: '#/components/schemas/PrerequisiteCode'
+
+    PrerequisitesResponse:
+      type: object
+      description: Актуальные статусы всех обязательных предусловий выбранной организации.
+      required:
+        - prerequisites
+      properties:
+        prerequisites:
+          type: array
+          description: Перечень всех обязательных предусловий выбранной организации.
+          items:
+            $ref: '#/components/schemas/Prerequisite'
+
+    ProjectSummary:
+      type: object
+      description: Краткие сведения о проекте в списке проектов.
+      required:
+        - id
+        - name
+        - status
+        - description
+      properties:
+        id:
+          type: string
+          description: Идентификатор записи проекта в системе GreenData.
+          example: "101"
+        name:
+          type: string
+          description: Наименование проекта.
+        status:
+          type: string
+          description: Текущий статус доступности проекта.
+          enum:
+            - AVAILABLE
+            - UNAVAILABLE
+            - REQUESTED
+            - PROVIDED
+        description:
+          type: string
+          description: Описание проекта.
+
+    ProjectsResponse:
+      type: object
+      description: Проекты, доступные выбранной организации по результатам обработки чек-листа.
+      properties:
+        projects:
+          type: array
+          description: Массив проектов; при отсутствии доступных проектов возвращается пустой массив.
+          items:
+            $ref: '#/components/schemas/ProjectSummary'
+
+    ProjectTrancheSummary:
+      type: object
+      description: Краткие сведения о доступном транше проекта.
+      required:
+        - id
+        - name
+        - amount
+        - interestRate
+        - loanTerm
+        - currentDebt
+        - status
+      properties:
+        id:
+          type: string
+          description: Идентификатор транша.
+        name:
+          type: string
+          description: Наименование транша.
+        amount:
+          type: number
+          description: Объём транша.
+        interestRate:
+          type: number
+          description: Процентная ставка по траншу.
+        loanTerm:
+          type: integer
+          format: int32
+          description: Срок кредита по траншу в месяцах.
+        currentDebt:
+          type: number
+          description: Сумма задолженности на текущую дату.
+        status:
+          type: string
+          description: Текущий статус транша.
+
+    ProjectDetailsResponse:
+      type: object
+      description: Основные сведения, ключевые показатели и транши выбранного проекта.
+      required:
+        - id
+        - name
+        - status
+        - description
+        - totalCost
+        - currency
+        - fundingPeriod
+        - loanAmount
+        - projectType
+        - industry
+        - location
+        - beneficiary
+        - startDate
+        - endDate
+        - participants
+        - interestRate
+        - economyDirection
+        - borrower
+        - projectPhase
+        - plannedCommissioningDate
+        - tranches
+      properties:
+        id:
+          type: string
+          description: Идентификатор проекта.
+        name:
+          type: string
+          description: Наименование проекта.
+        status:
+          type: string
+          description: Текущий статус проекта.
+        description:
+          type: string
+          description: Описание проекта.
+        totalCost:
+          type: number
+          description: Общая стоимость проекта.
+        currency:
+          type: string
+          description: Валюта общей стоимости проекта.
+        fundingPeriod:
+          type: integer
+          format: int32
+          description: Срок финансирования в месяцах.
+        loanAmount:
+          type: number
+          description: Сумма кредита.
+        projectType:
+          type: string
+          description: Вид проекта.
+        industry:
+          type: string
+          description: Отрасль по меморандуму.
+        location:
+          type: string
+          description: Место реализации проекта.
+        beneficiary:
+          type: string
+          description: Конечный бенефициар проекта.
+        startDate:
+          type: string
+          format: date
+          description: Дата заключения.
+        endDate:
+          type: string
+          format: date
+          description: Дата окончания.
+        participants:
+          type: array
+          description: Перечень участников проекта.
+          items:
+            type: string
+            description: Наименование участника проекта.
+        interestRate:
+          type: number
+          description: Процентная ставка.
+        economyDirection:
+          type: string
+          description: Направление экономики по меморандуму.
+        borrower:
+          type: string
+          description: Заёмщик.
+        projectPhase:
+          type: string
+          description: Фаза проекта.
+        plannedCommissioningDate:
+          type: string
+          format: date
+          description: Планируемая дата ввода в эксплуатацию.
+        actualCommissioningDate:
+          type: string
+          format: date
+          nullable: true
+          description: Фактическая дата ввода в эксплуатацию; поле может отсутствовать или иметь значение null.
+        imageUrl:
+          type: string
+          description: Ссылка на изображение проекта; поле может отсутствовать.
+        tranches:
+          type: array
+          description: Доступные транши проекта; при отсутствии траншей возвращается пустой массив.
+          items:
+            $ref: '#/components/schemas/ProjectTrancheSummary'
+
+    TrancheDetailsResponse:
+      type: object
+      description: Подробные сведения о выбранном транше проекта.
+      required:
+        - id
+        - name
+        - status
+        - interestRate
+        - creditLimit
+        - currency
+        - loanEndDate
+        - minimumParticipationAmount
+        - availableParticipationAmount
+        - collateral
+        - gracePeriod
+        - principalRepayment
+        - interestPayment
+        - firstPaymentDate
+        - finalRepaymentDate
+        - projectId
+      properties:
+        id:
+          type: string
+          description: Идентификатор записи транша в системе GreenData.
+        name:
+          type: string
+          description: Наименование транша.
+        status:
+          type: string
+          description: Текущий статус транша.
+          enum:
+            - AVAILABLE
+            - UNAVAILABLE
+        interestRate:
+          type: number
+          description: Процентная ставка.
+        creditLimit:
+          type: number
+          description: Лимит кредита по траншу.
+        currency:
+          type: string
+          description: Валюта транша.
+        loanEndDate:
+          type: string
+          format: date
+          description: Дата окончания кредита.
+        minimumParticipationAmount:
+          type: number
+          description: Минимальная сумма участия.
+        availableParticipationAmount:
+          type: number
+          description: Доступная для субучастия сумма.
+        collateral:
+          type: array
+          description: Обеспечение по траншу.
+          items:
+            type: string
+            description: Элемент обеспечения по траншу.
+        gracePeriod:
+          type: number
+          description: Льготный период по погашению основного долга в месяцах.
+        principalRepayment:
+          type: string
+          description: Условия погашения основного долга.
+        interestPayment:
+          type: string
+          description: Условия уплаты процентов.
+        firstPaymentDate:
+          type: string
+          format: date
+          description: Дата первого платежа.
+        finalRepaymentDate:
+          type: string
+          format: date
+          description: Дата окончательного погашения.
+        projectId:
+          type: string
+          description: Идентификатор связанного проекта.
+
+    ProjectDossierAccessRequest:
+      type: object
+      description: Данные запроса на предоставление организации доступа к досье выбранного проекта и целевой статус проекта.
+      required:
+        - partnerId
+        - projectId
+        - status
+      properties:
+        partnerId:
+          type: string
+          description: Идентификатор организации, от имени которой направляется запрос.
+        projectId:
+          type: string
+          description: Идентификатор проекта, к досье которого запрашивается доступ.
+        status:
+          type: string
+          description: Статус проекта, который должен отображаться после успешного запроса доступа к досье; REQUESTED.
+          enum:
+            - REQUESTED
+
+    DossierMoreInfoRequest:
+      type: object
+      description: Текстовый запрос дополнительной информации или документов по проекту.
+      required:
+        - partnerId
+        - projectId
+        - comment
+      properties:
+        partnerId:
+          type: string
+          description: Идентификатор организации, от имени которой направляется запрос.
+        projectId:
+          type: string
+          description: Идентификатор проекта, по которому запрашивается дополнительная информация или документы.
+        comment:
+          type: string
+          pattern: '.*\S.*'
+          description: Текст запроса на предоставление дополнительной информации или документов; не может быть пустым или состоять только из пробельных символов.
+
+    IndicativeRequestContextTranche:
+      type: object
+      description: Транш проекта и его актуальные данные для проверки возможности подачи заявления.
+      required:
+        - trancheId
+        - trancheName
+        - trancheStatus
+        - currentDebt
+        - indicativeRate
+        - financingTerm
+        - minimumParticipationAmount
+        - availableParticipationAmount
+      properties:
+        trancheId:
+          type: string
+          description: Идентификатор транша.
+        trancheName:
+          type: string
+          description: Наименование транша.
+        trancheStatus:
+          type: string
+          description: >-
+            Актуальный статус транша: AVAILABLE означает доступность для включения в заявление,
+            UNAVAILABLE — недоступность.
+          enum:
+            - AVAILABLE
+            - UNAVAILABLE
+        currentDebt:
+          type: number
+          description: Размер текущей задолженности по траншу.
+        indicativeRate:
+          type: string
+          description: Ориентировочная ставка по траншу.
+        financingTerm:
+          type: integer
+          format: int32
+          description: Срок финансирования по траншу.
+        minimumParticipationAmount:
+          type: number
+          description: Минимальная сумма участия по траншу.
+        availableParticipationAmount:
+          type: number
+          description: Доступная для субучастия сумма по траншу.
+
+    IndicativeRequestContextResponse:
+      type: object
+      description: Актуальные данные проекта и его траншей для проверки и заполнения заявления.
+      required:
+        - projectName
+        - projectStatus
+        - tranches
+      properties:
+        projectName:
+          type: string
+          description: Наименование проекта.
+        projectStatus:
+          type: string
+          description: >-
+            Статус проекта для выбранной организации: PROVIDED разрешает подачу заявления, иное
+            значение означает, что текущее состояние проекта её не допускает.
+        tranches:
+          type: array
+          description: Массив траншей проекта; при отсутствии траншей возвращается пустой массив.
+          items:
+            $ref: '#/components/schemas/IndicativeRequestContextTranche'
+
+    IndicativeRequestCreateTranche:
+      type: object
+      description: Выбранный транш и желаемая сумма участия по нему.
+      required:
+        - trancheId
+        - participationAmount
+      properties:
+        trancheId:
+          type: string
+          description: Идентификатор выбранного транша; значения в массиве не должны повторяться.
+        participationAmount:
+          type: number
+          description: >-
+            Желаемая сумма участия по траншу; должна быть не меньше минимальной и не больше доступной
+            для субучастия суммы.
+
+    IndicativeRequestCreateRequest:
+      type: object
+      description: Данные одного заявления по выбранным траншам одного проекта.
+      required:
+        - projectId
+        - tranches
+      properties:
+        projectId:
+          type: string
+          description: Идентификатор проекта, к которому относятся выбранные транши.
+        tranches:
+          type: array
+          minItems: 1
+          description: Массив выбранных траншей; должен содержать не менее одного элемента.
+          items:
+            $ref: '#/components/schemas/IndicativeRequestCreateTranche'
+
+    CreateIndicativeRequestResponse:
+      type: object
+      description: Результат создания заявления и записи в реестре сделок субучастия.
+      required:
+        - participationId
+      properties:
+        participationId:
+          type: string
+          description: Идентификатор созданной записи в реестре сделок субучастия.
+
+    ParticipationTranche:
+      type: object
+      description: Транш, входящий в сделку субучастия.
+      required:
+        - trancheId
+        - trancheType
+        - participationAmount
+      properties:
+        trancheId:
+          type: string
+          description: Идентификатор транша.
+        trancheType:
+          type: string
+          description: Тип транша, отображаемый FE в составе перечня типов траншей сделки.
+        participationAmount:
+          type: number
+          description: Желаемая сумма участия по траншу.
+
+    ParticipationSummary:
+      type: object
+      description: Запись полного реестра процессов участия выбранной организации.
+      required:
+        - participationId
+        - number
+        - date
+        - projectName
+        - tranches
+        - stage
+        - status
+      properties:
+        participationId:
+          type: string
+          description: Идентификатор процесса участия и соответствующей ему записи реестра.
+        number:
+          type: string
+          description: Номер, отображаемый в строке реестра.
+        date:
+          type: string
+          description: Дата, отображаемая в строке реестра.
+        projectName:
+          type: string
+          description: Наименование проекта.
+        tranches:
+          type: array
+          minItems: 1
+          description: Транши, входящие в сделку; массив содержит не менее одного элемента.
+          items:
+            $ref: '#/components/schemas/ParticipationTranche'
+        stage:
+          type: string
+          description: Текущий этап процесса, определяющий метод получения карточки.
+          enum:
+            - INDICATIVE_REQUEST
+            - INDICATIVE_TERMS
+            - PROPOSAL
+            - DEAL_CONCLUSION
+        status:
+          type: string
+          description: Текущий статус процесса, определяющий состояние карточки и доступные действия.
+          enum:
+            - INDICATIVE_REQUEST_SUBMITTED
+            - INDICATIVE_REQUEST_IN_REVIEW
+            - INDICATIVE_REQUEST_DECLINED
+            - INDICATIVE_REQUEST_REJECTED
+            - INDICATIVE_TERMS_PROVIDED
+            - INDICATIVE_TERMS_REVOKED
+            - INDICATIVE_TERMS_REJECTED
+            - PROPOSAL_REQUESTED
+            - PROPOSAL_DRAFT_CREATED
+            - PROPOSAL_SUBMITTED
+            - PROPOSAL_REVISION_REQUIRED
+            - PROPOSAL_REVOKED
+            - DEAL_IN_REVIEW
+            - DEAL_REJECTED
+            - DEAL_CONCLUDED
+            - DEAL_TERMINATED
+
+    ParticipationsResponse:
+      type: object
+      description: Полный реестр процессов участия выбранной организации.
+      required:
+        - participations
+      properties:
+        participations:
+          type: array
+          description: Записи выбранной организации; при отсутствии возвращается пустой массив.
+          items:
+            $ref: '#/components/schemas/ParticipationSummary'
+
+    ParticipationHistoryTranche:
+      type: object
+      description: Транш, входящий в сделку, для которой возвращается история.
+      required:
+        - trancheId
+        - trancheType
+      properties:
+        trancheId:
+          type: string
+          description: Идентификатор транша.
+        trancheType:
+          type: string
+          description: Наименование или тип транша, отображаемый FE в составе перечня типов сделки.
+
+    ParticipationHistoryEvent:
+      type: object
+      description: Событие истории сделки субучастия.
+      required:
+        - dateTime
+        - action
+      properties:
+        dateTime:
+          type: string
+          description: Дата и время события.
+        action:
+          type: string
+          description: Текст действия или события, отображаемый в истории сделки.
+        fileId:
+          type: string
+          description: Идентификатор связанного файла; передаётся, если документ доступен для скачивания.
+
+    ParticipationHistoryResponse:
+      type: object
+      description: История выбранной сделки субучастия по всем этапам процесса.
+      required:
+        - projectName
+        - tranches
+        - events
+      properties:
+        projectName:
+          type: string
+          description: Наименование проекта.
+        tranches:
+          type: array
+          minItems: 1
+          description: Массив траншей, входящих в сделку; содержит не менее одного элемента.
+          items:
+            $ref: '#/components/schemas/ParticipationHistoryTranche'
+        events:
+          type: array
+          description: События истории сделки; при отсутствии возвращается пустой массив.
+          items:
+            $ref: '#/components/schemas/ParticipationHistoryEvent'
+
+    IndicativeRequestCardTranche:
+      type: object
+      description: Данные транша, включённого в заявление на предоставление индикативных условий.
+      required:
+        - trancheId
+        - trancheName
+        - currentDebt
+        - indicativeRate
+        - financingTerm
+        - minimumParticipationAmount
+        - availableParticipationAmount
+        - participationAmount
+      properties:
+        trancheId:
+          type: string
+          description: Идентификатор транша.
+        trancheName:
+          type: string
+          description: Наименование или тип транша.
+        currentDebt:
+          type: number
+          description: Размер текущей задолженности по траншу.
+        indicativeRate:
+          type: string
+          description: Ориентировочная процентная ставка по траншу.
+        financingTerm:
+          type: integer
+          format: int32
+          description: Срок финансирования по траншу в месяцах.
+        minimumParticipationAmount:
+          type: number
+          description: Минимальная сумма участия по траншу.
+        availableParticipationAmount:
+          type: number
+          description: Доступная для субучастия сумма по траншу.
+        participationAmount:
+          type: number
+          description: Желаемая сумма участия, указанная пользователем для транша.
+
+    IndicativeRequestCardResponse:
+      type: object
+      description: Карточка заявления на предоставление индикативных условий.
+      required:
+        - requestNumber
+        - status
+        - projectName
+        - tranches
+        - fileId
+      properties:
+        requestNumber:
+          type: string
+          description: Номер заявления на предоставление индикативных условий.
+        status:
+          type: string
+          description: Текущий технический статус заявления.
+          enum:
+            - INDICATIVE_REQUEST_SUBMITTED
+            - INDICATIVE_REQUEST_IN_REVIEW
+            - INDICATIVE_REQUEST_DECLINED
+            - INDICATIVE_REQUEST_REJECTED
+        projectName:
+          type: string
+          description: Наименование проекта.
+        tranches:
+          type: array
+          minItems: 1
+          description: Перечень траншей, включённых в заявление; содержит не менее одного элемента.
+          items:
+            $ref: '#/components/schemas/IndicativeRequestCardTranche'
+        withdrawalDate:
+          type: string
+          format: date-time
+          description: Дата и время отзыва; передаётся только для статуса INDICATIVE_REQUEST_DECLINED.
+        fileId:
+          type: string
+          description: Идентификатор единого PDF-файла заявления для скачивания существующим механизмом.
+
+    IndicativeTermsFile:
+      type: object
+      description: Файл предоставленных индикативных условий.
+      required:
+        - fileId
+        - fileName
+      properties:
+        fileId:
+          type: string
+          description: Идентификатор файла, используемый для скачивания.
+        fileName:
+          type: string
+          description: Наименование файла.
+
+    IndicativeTermsCardResponse:
+      type: object
+      description: Карточка предоставленных индикативных условий.
+      required:
+        - status
+        - files
+      properties:
+        status:
+          type: string
+          description: Текущий технический статус индикативных условий.
+          enum:
+            - INDICATIVE_TERMS_PROVIDED
+            - INDICATIVE_TERMS_REVOKED
+            - INDICATIVE_TERMS_REJECTED
+        files:
+          type: array
+          description: Перечень файлов с предоставленными индикативными условиями.
+          items:
+            $ref: '#/components/schemas/IndicativeTermsFile'
+
+    IndicativeTermsDecisionRequest:
+      type: object
+      description: Решение пользователя по предоставленным индикативным условиям.
+      required:
+        - decision
+      properties:
+        decision:
+          type: string
+          description: Запрос формирования проекта предложения либо отклонение индикативных условий.
+          enum:
+            - REQUEST_PROPOSAL
+            - REJECT
+
+    ChecklistSummary:
+      type: object
+      description: Краткие сведения о чек-листе в реестре выбранной организации.
+      required:
+        - id
+        - number
+        - date
+        - priorityIndustries
+        - minimumParticipationAmount
+        - status
+      properties:
+        id:
+          type: string
+          description: Уникальный идентификатор чек-листа.
+          example: checklist-123
+        number:
+          type: string
+          nullable: true
+          description: Номер чек-листа; для чек-листа в статусе DRAFT возвращается null.
+          example: null
+        date:
+          type: string
+          nullable: true
+          description: >-
+            Дата, отображаемая в реестре, в формате ДД.ММ.ГГГГ; для направленного чек-листа
+            соответствует дате направления, для DRAFT может быть равна null.
+          example: null
+        priorityIndustries:
+          type: array
+          description: >-
+            Наименования приоритетных отраслей; для незаполненного черновика возвращается пустой массив.
+          items:
+            type: string
+            description: Наименование выбранной приоритетной отрасли.
+        minimumParticipationAmount:
+          type: number
+          nullable: true
+          description: Минимальная сумма участия в рублях; для незаполненного черновика может быть null.
+          example: 5000000
+        status:
+          type: string
+          description: Текущий технический статус чек-листа.
+          enum:
+            - DRAFT
+            - SUBMITTED
+            - IN_REVIEW
+            - WITHDRAWN
+            - REJECTED
+            - PROCESSED
+
+    ChecklistsResponse:
+      type: object
+      description: Реестр чек-листов выбранной организации.
+      required:
+        - checklists
+      properties:
+        checklists:
+          type: array
+          description: Массив чек-листов; при отсутствии записей возвращается пустой массив.
+          items:
+            $ref: '#/components/schemas/ChecklistSummary'
+
+    ChecklistDetailsResponse:
+      type: object
+      description: Актуальные данные выбранного чек-листа.
+      required:
+        - id
+        - number
+        - date
+        - status
+        - bankName
+        - priorityIndustries
+        - minimumParticipationAmount
+        - maxBorrowerLimit
+        - maxSubparticipationRate
+        - longTermParticipation
+        - trancheBParticipation
+        - investmentStageParticipation
+        - projectRiskReadiness
+        - acceptableSecurity
+      properties:
+        id:
+          type: string
+          description: Уникальный идентификатор чек-листа.
+        number:
+          type: string
+          nullable: true
+          description: Номер чек-листа; для чек-листа в статусе DRAFT возвращается null.
+        date:
+          type: string
+          nullable: true
+          description: Дата направления в формате ДД.ММ.ГГГГ; для DRAFT возвращается null.
+        status:
+          type: string
+          description: Текущий технический статус чек-листа.
+          enum:
+            - DRAFT
+            - SUBMITTED
+            - IN_REVIEW
+            - WITHDRAWN
+            - REJECTED
+            - PROCESSED
+        bankName:
+          type: string
+          description: Наименование банка.
+        priorityIndustries:
+          type: array
+          description: >-
+            Перечень выбранных приоритетных отраслей; для незаполненного черновика может быть пустым.
+          items:
+            type: string
+            description: Выбранная приоритетная отрасль.
+        minimumParticipationAmount:
+          type: number
+          nullable: true
+          description: Минимальная сумма участия в рублях; для незаполненного черновика может быть null.
+        maxBorrowerLimit:
+          type: string
+          nullable: true
+          description: Ограничение Н6 на одного заёмщика; для незаполненного черновика может быть null.
+        maxSubparticipationRate:
+          type: string
+          nullable: true
+          description: Максимальная ставка по субучастию; для незаполненного черновика может быть null.
+        longTermParticipation:
+          type: boolean
+          nullable: true
+          description: >-
+            Признак возможности рассматривать долгосрочное участие; для незаполненного черновика может быть null.
+        trancheBParticipation:
+          type: boolean
+          nullable: true
+          description: Признак готовности участия в транше B; для незаполненного черновика может быть null.
+        investmentStageParticipation:
+          type: boolean
+          nullable: true
+          description: >-
+            Признак возможности участия в проекте на инвестиционной стадии; для незаполненного
+            черновика может быть null.
+        projectRiskReadiness:
+          type: boolean
+          nullable: true
+          description: >-
+            Признак готовности рассматривать проектный риск или требование поддержки группы;
+            для незаполненного черновика может быть null.
+        acceptableSecurity:
+          type: string
+          nullable: true
+          description: Приемлемый уровень обеспечения; для незаполненного черновика может быть null.
+
+    ChecklistCreateRequest:
+      type: object
+      description: Данные для первоначального создания и сохранения чек-листа.
+      required:
+        - status
+        - bankName
+        - priorityIndustries
+        - minimumParticipationAmount
+        - maxBorrowerLimit
+        - maxSubparticipationRate
+        - longTermParticipation
+        - trancheBParticipation
+        - investmentStageParticipation
+        - projectRiskReadiness
+        - acceptableSecurity
+      properties:
+        status:
+          type: string
+          description: Целевой статус чек-листа при сохранении или направлении.
+          enum:
+            - DRAFT
+            - SUBMITTED
+        bankName:
+          type: string
+          description: Наименование банка.
+        priorityIndustries:
+          type: array
+          description: >-
+            Выбранные приоритетные отрасли; для незаполненного черновика допускается пустой массив.
+          items:
+            type: string
+            description: Код или идентификатор элемента справочника приоритетных отраслей.
+        minimumParticipationAmount:
+          type: number
+          nullable: true
+          description: Минимальная сумма участия в рублях; для незаполненного черновика может быть null.
+        maxBorrowerLimit:
+          type: string
+          nullable: true
+          description: Ограничение Н6 на одного заёмщика; для незаполненного черновика может быть null.
+        maxSubparticipationRate:
+          type: string
+          nullable: true
+          description: Максимальная ставка по субучастию; для незаполненного черновика может быть null.
+        longTermParticipation:
+          type: boolean
+          nullable: true
+          description: >-
+            Признак возможности рассматривать долгосрочное участие; для незаполненного черновика может быть null.
+        trancheBParticipation:
+          type: boolean
+          nullable: true
+          description: Признак готовности участия в транше B; для незаполненного черновика может быть null.
+        investmentStageParticipation:
+          type: boolean
+          nullable: true
+          description: >-
+            Признак возможности участия в проекте на инвестиционной стадии; для незаполненного
+            черновика может быть null.
+        projectRiskReadiness:
+          type: boolean
+          nullable: true
+          description: >-
+            Признак готовности рассматривать проектный риск или требование поддержки группы;
+            для незаполненного черновика может быть null.
+        acceptableSecurity:
+          type: string
+          nullable: true
+          description: Приемлемый уровень обеспечения; для незаполненного черновика может быть null.
+
+    ChecklistUpdateRequest:
+      type: object
+      description: Актуальные данные ранее созданного чек-листа и его целевой статус.
+      required:
+        - status
+        - priorityIndustries
+        - minimumParticipationAmount
+        - maxBorrowerLimit
+        - maxSubparticipationRate
+        - longTermParticipation
+        - trancheBParticipation
+        - investmentStageParticipation
+        - projectRiskReadiness
+        - acceptableSecurity
+      properties:
+        status:
+          type: string
+          description: Целевой статус чек-листа при сохранении или направлении.
+          enum:
+            - DRAFT
+            - SUBMITTED
+        bankName:
+          type: string
+          description: >-
+            Наименование банка, если оно повторно передаётся при обновлении согласно примеру ЧТЗ.
+        priorityIndustries:
+          type: array
+          description: >-
+            Выбранные приоритетные отрасли; для незаполненного черновика допускается пустой массив.
+          items:
+            type: string
+            description: Код или идентификатор элемента справочника приоритетных отраслей.
+        minimumParticipationAmount:
+          type: number
+          nullable: true
+          description: Минимальная сумма участия в рублях; для незаполненного черновика может быть null.
+        maxBorrowerLimit:
+          type: string
+          nullable: true
+          description: Ограничение Н6 на одного заёмщика; для незаполненного черновика может быть null.
+        maxSubparticipationRate:
+          type: string
+          nullable: true
+          description: Максимальная ставка по субучастию; для незаполненного черновика может быть null.
+        longTermParticipation:
+          type: boolean
+          nullable: true
+          description: >-
+            Признак возможности рассматривать долгосрочное участие; для незаполненного черновика может быть null.
+        trancheBParticipation:
+          type: boolean
+          nullable: true
+          description: Признак готовности участия в транше B; для незаполненного черновика может быть null.
+        investmentStageParticipation:
+          type: boolean
+          nullable: true
+          description: >-
+            Признак возможности участия в проекте на инвестиционной стадии; для незаполненного
+            черновика может быть null.
+        projectRiskReadiness:
+          type: boolean
+          nullable: true
+          description: >-
+            Признак готовности рассматривать проектный риск или требование поддержки группы;
+            для незаполненного черновика может быть null.
+        acceptableSecurity:
+          type: string
+          nullable: true
+          description: Приемлемый уровень обеспечения; для незаполненного черновика может быть null.
+
+    CreateChecklistResponse:
+      type: object
+      description: Результат создания нового чек-листа.
+      required:
+        - checklistId
+      properties:
+        checklistId:
+          type: string
+          description: >-
+            Уникальный идентификатор созданного чек-листа для последующих изменений и действий.
+          example: checklist-123
+
+    DraftProposalDocument:
+      type: object
+      description: Документ проекта Предложения, предоставленный ВЭБ.РФ для просмотра и скачивания.
+      required:
+        - id
+        - code
+        - name
+        - typeId
+      properties:
+        id:
+          type: string
+          description: Уникальный идентификатор файла, передаваемый в запросе на скачивание выбранного файла.
+        code:
+          type: string
+          description: Код типа документа проекта Предложения.
+        name:
+          type: string
+          description: Наименование файла, отображаемое в форме в виде ссылки для скачивания.
+        typeId:
+          type: string
+          description: Идентификатор типа документа проекта Предложения.
+
+    DraftProposalResponse:
+      type: object
+      description: Детальная информация по проекту Предложения выбранной сделки субучастия.
+      required:
+        - id
+        - status
+        - deadlineDate
+        - isTermsAccepted
+        - isRisksAcknowledged
+        - isDataConfirmed
+        - projectDocuments
+      properties:
+        id:
+          type: string
+          description: Идентификатор записи Предложения.
+        status:
+          type: string
+          description: Текущий статус Предложения, доступного для формирования или доработки пакета.
+          enum:
+            - PROPOSAL_DRAFT_CREATED
+            - PROPOSAL_REVISION_REQUIRED
+        deadlineDate:
+          type: string
+          description: Крайняя дата подписания проекта Предложения в формате ДД.ММ.ГГГГ.
+          pattern: '^(0[1-9]|[12][0-9]|3[01])\.(0[1-9]|1[0-2])\.[0-9]{4}$'
+        isTermsAccepted:
+          type: boolean
+          description: Признак «Ознакомлен(а) с условиями участия в сделке и принимаю их».
+        isRisksAcknowledged:
+          type: boolean
+          description: Признак «Подтверждаю, что ознакомлен(а) с рисками, связанными с участием в сделке».
+        isDataConfirmed:
+          type: boolean
+          description: >-
+            Признак «Подтверждаю достоверность предоставленных сведений и готов(а) подписать
+            предложение на участие в сделке».
+        projectFileId:
+          type: string
+          description: Идентификатор файла проекта Предложения.
+        projectFileName:
+          type: string
+          description: Наименование файла проекта Предложения.
+        projectFileFormat:
+          type: string
+          description: Формат файла проекта Предложения.
+        projectFileStatus:
+          type: string
+          description: Статус файла проекта Предложения.
+        signedBy:
+          type: string
+          description: Фамилия, имя и отчество подписанта проекта Предложения.
+        comment:
+          type: string
+          description: Комментарий к проекту Предложения.
+        projectDocuments:
+          type: array
+          description: Документы Предложения и общие условия.
+          items:
+            $ref: '#/components/schemas/DraftProposalDocument'
+
+    DraftProposalPackageDocument:
+      type: object
+      description: Приложенный к проекту Предложения файл с данными описи.
+      required:
+        - id
+        - name
+        - pageCount
+        - fileName
+        - fileFormat
+        - fileStatus
+      properties:
+        id:
+          type: string
+          description: Уникальный идентификатор файла, передаваемый в запросе на скачивание выбранного файла.
+        name:
+          type: string
+          description: Наименование документа, указанное Пользователем Банка.
+        pageCount:
+          type: integer
+          format: int32
+          description: Количество страниц документа, указанное Пользователем Банка.
+        fileName:
+          type: string
+          description: Наименование файла, отображаемое в форме в виде ссылки для скачивания.
+        fileFormat:
+          type: string
+          description: Расширение файла.
+        fileStatus:
+          type: string
+          description: Статус обработки файла.
+
+    DraftProposalFilesResponse:
+      type: object
+      description: Список приложений по проекту Предложения выбранной сделки субучастия.
+      required:
+        - id
+      properties:
+        id:
+          type: string
+          description: Идентификатор записи Предложения.
+        packageDocuments:
+          type: array
+          description: Массив приложенных файлов с описью; может отсутствовать, если приложений нет.
+          items:
+            $ref: '#/components/schemas/DraftProposalPackageDocument'
+
+    DraftProposalPackageRequest:
+      type: object
+      description: Признаки ознакомления и подтверждения для формирования пакета Предложения.
+      required:
+        - isTermsAccepted
+        - isRisksAcknowledged
+        - isDataConfirmed
+      properties:
+        isTermsAccepted:
+          type: boolean
+          description: Признак «Ознакомлен(а) с условиями участия в сделке и принимаю их».
+        isRisksAcknowledged:
+          type: boolean
+          description: Признак «Подтверждаю, что ознакомлен(а) с рисками, связанными с участием в сделке».
+        isDataConfirmed:
+          type: boolean
+          description: >-
+            Признак «Подтверждаю достоверность предоставленных сведений и готов(а) подписать
+            предложение на участие в сделке».
+
+    ProposalPackageSendRequest:
+      type: object
+      description: Данные для направления подписанного пакета Предложения в Банк.
+      required:
+        - status
+      properties:
+        status:
+          type: string
+          default: PROPOSAL_SUBMITTED
+          description: Статус проекта; по умолчанию передаётся значение PROPOSAL_SUBMITTED.
+          example: PROPOSAL_SUBMITTED

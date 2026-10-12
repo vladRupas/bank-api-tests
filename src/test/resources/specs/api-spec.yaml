@@ -1377,7 +1377,7 @@ paths:
           description: Идентификатор сделки субучастия, для которой запрашивается история.
           schema:
             type: string
-          example: participation-123
+          example: dealId-123
       responses:
         '200':
           description: История сделки успешно получена.
@@ -1426,7 +1426,7 @@ paths:
           description: Идентификатор сделки субучастия, для которой запрашивается карточка заявления.
           schema:
             type: string
-          example: deal-123
+          example: dealId-123
       responses:
         '200':
           description: Карточка заявления успешно получена.
@@ -1487,7 +1487,7 @@ paths:
           description: Идентификатор сделки субучастия, заявление по которой требуется отозвать.
           schema:
             type: string
-          example: deal-123
+          example: dealId-123
       responses:
         '200':
           description: Заявление успешно отозвано; тело ответа отсутствует.
@@ -1524,7 +1524,7 @@ paths:
           description: Идентификатор сделки субучастия.
           schema:
             type: string
-          example: participation-123
+          example: dealId-123
       responses:
         '200':
           description: Карточка индикативных условий успешно получена.
@@ -1597,6 +1597,208 @@ paths:
           description: Получена ошибка при обращении через ИШД во внутренний контур ВЭБ.РФ.
         '503':
           description: ИШД или внутренний контур ВЭБ.РФ временно недоступен.
+
+  /api/subparticipation/participations/{participationId}/draft-proposal:
+    get:
+      tags:
+        - Subparticipation
+      operationId: getDraftProposal
+      summary: Получение карточки проекта Предложения
+      description: >-
+        Возвращает FE детальную информацию по проекту Предложения для выбранной сделки из реестра
+        «Сделки субучастия». Карточка доступна для сделок в статусе PROPOSAL_DRAFT_CREATED или
+        PROPOSAL_REVISION_REQUIRED.
+      parameters:
+        - name: participationId
+          in: path
+          required: true
+          description: Идентификатор сделки субучастия, для которой запрашивается карточка проекта Предложения.
+          schema:
+            type: string
+          example: "301"
+      responses:
+        '200':
+          description: Запрос успешно обработан, возвращена детальная информация по проекту Предложения.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DraftProposalResponse'
+              example:
+                id: "301"
+                status: PROPOSAL_DRAFT_CREATED
+                deadlineDate: 17.07.2026
+                isTermsAccepted: false
+                isRisksAcknowledged: false
+                isDataConfirmed: false
+                projectFileId: string
+                projectFileName: string
+                projectFileFormat: string
+                projectFileStatus: string
+                signedBy: string
+                comment: string
+                projectDocuments:
+                  - id: "401"
+                    code: PASS
+                    name: Подтверждение о заключении сделки субучастия
+                    typeId: "1"
+                  - id: "402"
+                    code: BUS_PLAN
+                    name: Общие условия
+                    typeId: "2"
+        '400':
+          description: Запрос не соответствует установленному контракту.
+        '401':
+          description: Не удалось подтвердить межсистемную авторизацию.
+        '403':
+          description: Пользователю Банка недоступен запрашиваемый проект.
+        '404':
+          description: Указанная организация или Пользователь не найдены.
+        '500':
+          description: При обработке запроса произошла непредвиденная внутренняя ошибка.
+        '503':
+          description: ИШД временно не может обработать запрос.
+
+  /subparticipation/participations/{participationId}/draft-proposal-files:
+    get:
+      tags:
+        - Subparticipation
+      operationId: getDraftProposalFiles
+      summary: Получение списка приложений в пакете Предложения
+      description: >-
+        Возвращает FE список приложений по проекту Предложения для выбранной сделки из реестра
+        «Сделки субучастия».
+      parameters:
+        - name: participationId
+          in: path
+          required: true
+          description: Идентификатор сделки субучастия, для которой запрашивается список приложений проекта Предложения.
+          schema:
+            type: string
+          example: "301"
+      responses:
+        '200':
+          description: Запрос успешно обработан, возвращён список приложений по проекту Предложения.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DraftProposalFilesResponse'
+              example:
+                id: "301"
+                packageDocuments:
+                  - id: "502"
+                    name: Дополнительное соглашение
+                    pageCount: 6
+                    fileName: additional_agreement.docx
+                    fileFormat: docx
+                    fileStatus: PENDING
+                  - id: "503"
+                    name: График платежей
+                    pageCount: 3
+                    fileName: payment_schedule.xlsx
+                    fileFormat: xlsx
+                    fileStatus: APPROVED
+        '400':
+          description: Запрос не соответствует установленному контракту.
+        '401':
+          description: Не удалось подтвердить межсистемную авторизацию.
+        '403':
+          description: Пользователю Банка недоступен запрашиваемый проект.
+        '404':
+          description: Указанная организация или Пользователь не найдены.
+        '500':
+          description: При обработке запроса произошла непредвиденная внутренняя ошибка.
+        '503':
+          description: ИШД временно не может обработать запрос.
+
+  /subparticipation/participations/{participationId}/draft-proposal/package:
+    post:
+      tags:
+        - Subparticipation
+      operationId: createDraftProposalPackage
+      summary: Сохранение признаков и формирование пакета Предложения
+      description: >-
+        Сохраняет указанные Пользователем Банка признаки ознакомления и подтверждения и формирует
+        итоговый PDF-файл Предложения для перехода к подписанию. Backend проверяет полномочия,
+        допустимый статус сделки, срок подписания, значения трёх признаков и готовность приложений,
+        сохраняет признаки во внутреннем контуре, а затем формирует опись и единый PDF-файл на своей стороне.
+      parameters:
+        - name: participationId
+          in: path
+          required: true
+          description: Идентификатор сделки субучастия, для которой формируется пакет Предложения.
+          schema:
+            type: string
+          example: "301"
+      requestBody:
+        required: true
+        description: Обязательные признаки ознакомления с условиями и рисками и подтверждения достоверности сведений.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DraftProposalPackageRequest'
+            example:
+              isTermsAccepted: true
+              isRisksAcknowledged: true
+              isDataConfirmed: true
+      responses:
+        '204':
+          description: Запрос успешно обработан, пакет Предложения сформирован; тело ответа отсутствует.
+        '400':
+          description: Запрос не соответствует установленному контракту.
+        '401':
+          description: Не удалось подтвердить авторизацию Пользователя.
+        '403':
+          description: Авторизованный Пользователь не имеет права выполнить операцию.
+        '404':
+          description: Запрашиваемая организация не найдена.
+        '409':
+          description: Запрос соответствует контракту, но противоречит текущему состоянию данных.
+        '500':
+          description: При обработке запроса произошла непредвиденная внутренняя ошибка.
+        '503':
+          description: Операция временно не может быть выполнена.
+
+  /subparticipation/participations/{participationId}/package-proposal/send:
+    post:
+      tags:
+        - Subparticipation
+      operationId: sendProposalPackage
+      summary: Направление подписанного итогового PDF-файла и МЧД в Банк
+      description: Направляет подписанный пакет Предложения в Банк для выбранной сделки субучастия.
+      parameters:
+        - name: participationId
+          in: path
+          required: true
+          description: Идентификатор сделки субучастия, по которой направляется подписанный пакет Предложения.
+          schema:
+            type: string
+          example: "301"
+      requestBody:
+        required: true
+        description: Статус проекта Предложения при его направлении в Банк.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProposalPackageSendRequest'
+            example:
+              status: PROPOSAL_SUBMITTED
+      responses:
+        '204':
+          description: Запрос успешно обработан, подписанный пакет Предложения направлен в Банк; тело ответа отсутствует.
+        '400':
+          description: Запрос не соответствует установленному контракту.
+        '401':
+          description: Не удалось подтвердить авторизацию Пользователя.
+        '403':
+          description: Авторизованный Пользователь не имеет права выполнить операцию.
+        '404':
+          description: Запрашиваемая организация не найдена.
+        '409':
+          description: Запрос соответствует контракту, но противоречит текущему состоянию данных.
+        '500':
+          description: При обработке запроса произошла непредвиденная внутренняя ошибка.
+        '503':
+          description: Операция временно не может быть выполнена.
 
 components:
   schemas:
@@ -3072,3 +3274,163 @@ components:
           description: >-
             Уникальный идентификатор созданного чек-листа для последующих изменений и действий.
           example: checklist-123
+
+    DraftProposalDocument:
+      type: object
+      description: Документ проекта Предложения, предоставленный ВЭБ.РФ для просмотра и скачивания.
+      required:
+        - id
+        - code
+        - name
+        - typeId
+      properties:
+        id:
+          type: string
+          description: Уникальный идентификатор файла, передаваемый в запросе на скачивание выбранного файла.
+        code:
+          type: string
+          description: Код типа документа проекта Предложения.
+        name:
+          type: string
+          description: Наименование файла, отображаемое в форме в виде ссылки для скачивания.
+        typeId:
+          type: string
+          description: Идентификатор типа документа проекта Предложения.
+
+    DraftProposalResponse:
+      type: object
+      description: Детальная информация по проекту Предложения выбранной сделки субучастия.
+      required:
+        - id
+        - status
+        - deadlineDate
+        - isTermsAccepted
+        - isRisksAcknowledged
+        - isDataConfirmed
+        - projectDocuments
+      properties:
+        id:
+          type: string
+          description: Идентификатор записи Предложения.
+        status:
+          type: string
+          description: Текущий статус Предложения, доступного для формирования или доработки пакета.
+          enum:
+            - PROPOSAL_DRAFT_CREATED
+            - PROPOSAL_REVISION_REQUIRED
+        deadlineDate:
+          type: string
+          description: Крайняя дата подписания проекта Предложения в формате ДД.ММ.ГГГГ.
+          pattern: '^(0[1-9]|[12][0-9]|3[01])\.(0[1-9]|1[0-2])\.[0-9]{4}$'
+        isTermsAccepted:
+          type: boolean
+          description: Признак «Ознакомлен(а) с условиями участия в сделке и принимаю их».
+        isRisksAcknowledged:
+          type: boolean
+          description: Признак «Подтверждаю, что ознакомлен(а) с рисками, связанными с участием в сделке».
+        isDataConfirmed:
+          type: boolean
+          description: >-
+            Признак «Подтверждаю достоверность предоставленных сведений и готов(а) подписать
+            предложение на участие в сделке».
+        projectFileId:
+          type: string
+          description: Идентификатор файла проекта Предложения.
+        projectFileName:
+          type: string
+          description: Наименование файла проекта Предложения.
+        projectFileFormat:
+          type: string
+          description: Формат файла проекта Предложения.
+        projectFileStatus:
+          type: string
+          description: Статус файла проекта Предложения.
+        signedBy:
+          type: string
+          description: Фамилия, имя и отчество подписанта проекта Предложения.
+        comment:
+          type: string
+          description: Комментарий к проекту Предложения.
+        projectDocuments:
+          type: array
+          description: Документы Предложения и общие условия.
+          items:
+            $ref: '#/components/schemas/DraftProposalDocument'
+
+    DraftProposalPackageDocument:
+      type: object
+      description: Приложенный к проекту Предложения файл с данными описи.
+      required:
+        - id
+        - name
+        - pageCount
+        - fileName
+        - fileFormat
+        - fileStatus
+      properties:
+        id:
+          type: string
+          description: Уникальный идентификатор файла, передаваемый в запросе на скачивание выбранного файла.
+        name:
+          type: string
+          description: Наименование документа, указанное Пользователем Банка.
+        pageCount:
+          type: integer
+          format: int32
+          description: Количество страниц документа, указанное Пользователем Банка.
+        fileName:
+          type: string
+          description: Наименование файла, отображаемое в форме в виде ссылки для скачивания.
+        fileFormat:
+          type: string
+          description: Расширение файла.
+        fileStatus:
+          type: string
+          description: Статус обработки файла.
+
+    DraftProposalFilesResponse:
+      type: object
+      description: Список приложений по проекту Предложения выбранной сделки субучастия.
+      required:
+        - id
+      properties:
+        id:
+          type: string
+          description: Идентификатор записи Предложения.
+        packageDocuments:
+          type: array
+          description: Массив приложенных файлов с описью; может отсутствовать, если приложений нет.
+          items:
+            $ref: '#/components/schemas/DraftProposalPackageDocument'
+
+    DraftProposalPackageRequest:
+      type: object
+      description: Признаки ознакомления и подтверждения для формирования пакета Предложения.
+      required:
+        - isTermsAccepted
+        - isRisksAcknowledged
+        - isDataConfirmed
+      properties:
+        isTermsAccepted:
+          type: boolean
+          description: Признак «Ознакомлен(а) с условиями участия в сделке и принимаю их».
+        isRisksAcknowledged:
+          type: boolean
+          description: Признак «Подтверждаю, что ознакомлен(а) с рисками, связанными с участием в сделке».
+        isDataConfirmed:
+          type: boolean
+          description: >-
+            Признак «Подтверждаю достоверность предоставленных сведений и готов(а) подписать
+            предложение на участие в сделке».
+
+    ProposalPackageSendRequest:
+      type: object
+      description: Данные для направления подписанного пакета Предложения в Банк.
+      required:
+        - status
+      properties:
+        status:
+          type: string
+          default: PROPOSAL_SUBMITTED
+          description: Статус проекта; по умолчанию передаётся значение PROPOSAL_SUBMITTED.
+          example: PROPOSAL_SUBMITTED

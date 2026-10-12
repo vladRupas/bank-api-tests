@@ -84,21 +84,23 @@
 
     <build>
         <plugins>
-            <!-- Плагин для автогенерации DTO из YAML -->
+            <!-- Плагин для автогенерации DTO из двух YAML спецификаций -->
             <plugin>
                 <groupId>org.openapitools</groupId>
                 <artifactId>openapi-generator-maven-plugin</artifactId>
                 <version>7.8.0</version>
                 <executions>
+                    <!-- Генерация DTO для основного API ВЭБ.РФ -->
                     <execution>
+                        <id>generate-main-dto</id>
                         <goals>
                             <goal>generate</goal>
                         </goals>
                         <configuration>
-                            <inputSpec>${project.basedir}/src/test/resources/api-spec.yaml</inputSpec>
+                            <inputSpec>${project.basedir}/src/test/resources/specs/api-spec.yaml</inputSpec>
                             <generatorName>java</generatorName>
                             <library>resttemplate</library>
-                            <modelPackage>org.example.bank.dto</modelPackage>
+                            <modelPackage>org.example.bank.dto.main</modelPackage> <!-- Выделили в пакет main -->
                             <generateApis>false</generateApis>
                             <generateSupportingFiles>false</generateSupportingFiles>
                             <generateModelTests>false</generateModelTests>
@@ -106,7 +108,30 @@
                             <configOptions>
                                 <serializationLibrary>jackson</serializationLibrary>
                                 <openApiNullable>false</openApiNullable>
-                                <!-- ОТКЛЮЧАЕМ СТАРУЮ ВАЛИДАЦИЮ ДЛЯ JAVA 21 -->
+                                <useJakartaEe>true</useJakartaEe>
+                                <performBeanValidation>false</performBeanValidation>
+                            </configOptions>
+                        </configuration>
+                    </execution>
+
+                    <!-- Генерация DTO для шины ИШД (esb-api) -->
+                    <execution>
+                        <id>generate-esb-dto</id>
+                        <goals>
+                            <goal>generate</goal>
+                        </goals>
+                        <configuration>
+                            <inputSpec>${project.basedir}/src/test/resources/specs/esb-api.yaml</inputSpec>
+                            <generatorName>java</generatorName>
+                            <library>resttemplate</library>
+                            <modelPackage>org.example.bank.dto.esb</modelPackage> <!-- Выделили в пакет esb -->
+                            <generateApis>false</generateApis>
+                            <generateSupportingFiles>false</generateSupportingFiles>
+                            <generateModelTests>false</generateModelTests>
+                            <generateModelDocumentation>false</generateModelDocumentation>
+                            <configOptions>
+                                <serializationLibrary>jackson</serializationLibrary>
+                                <openApiNullable>false</openApiNullable>
                                 <useJakartaEe>true</useJakartaEe>
                                 <performBeanValidation>false</performBeanValidation>
                             </configOptions>
@@ -114,6 +139,19 @@
                     </execution>
                 </executions>
             </plugin>
+
+            <!-- Плагин Maven для запуска JUnit 5 тестов из консоли -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <version>3.2.5</version>
+                <configuration>
+                    <includes>
+                        <include>**/*Test.java</include>
+                    </includes>
+                </configuration>
+            </plugin>
         </plugins>
     </build>
+
 </project>
