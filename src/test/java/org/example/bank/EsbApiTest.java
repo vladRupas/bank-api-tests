@@ -752,4 +752,230 @@ public class EsbApiTest extends BaseTest { // Добавили наследов�
                 .statusCode(200);
     }
 
+    @Test
+    @DisplayName("ИШД_7.1.22 Успешное получение списка проектов организации из внутреннего контура (GET)")
+    public void testGetEsbProjectsList() {
+        // Подготовка кратких сведений о доступном проекте на основе контракта ИШД
+        org.example.bank.dto.esb.ProjectSummary projectSummary = new org.example.bank.dto.esb.ProjectSummary();
+        projectSummary.setId("101");
+        projectSummary.setName("Строительство индустриального парка");
+        projectSummary.setDescription("Проект предусматривает строительство современного индустриального парка класса А");
+        // Установка статуса доступности через сгенерированное плагином перечисление StatusEnum
+        projectSummary.setStatus(org.example.bank.dto.esb.ProjectSummary.StatusEnum.AVAILABLE);
+
+        // Формирование итогового объекта ответа со списком проектов
+        org.example.bank.dto.esb.ProjectsResponse expectedResponse = new org.example.bank.dto.esb.ProjectsResponse();
+        expectedResponse.setProjects(List.of(projectSummary));
+
+        // Конфигурация заглушки WireMock для эндпоинта получения списка проектов
+        wireMockServer.stubFor(get(urlPathEqualTo("/subparticipation/projects"))
+                .withQueryParam("partner", equalTo("partner-123"))
+                .willReturn(aResponse()
+                        .withStatus(200)
+                        .withHeader("Content-Type", "application/json")
+                        .withBody(com.github.tomakehurst.wiremock.common.Json.write(expectedResponse))));
+
+        // Выполнение HTTP GET запроса через RestAssured и десериализация в DTO-модель шины ИШД
+        org.example.bank.dto.esb.ProjectsResponse actualResponse = given()
+                .contentType(ContentType.JSON)
+                .queryParam("partner", "partner-123")
+                .when()
+                .get("/subparticipation/projects")
+                .then()
+                .statusCode(200)
+                .extract()
+                .as(org.example.bank.dto.esb.ProjectsResponse.class);
+
+        // Верификация полей структуры ответа проектов на соответствие эталонным данным
+        assertNotNull(actualResponse);
+        assertNotNull(actualResponse.getProjects());
+        assertEquals(1, actualResponse.getProjects().size());
+
+        org.example.bank.dto.esb.ProjectSummary actualProject = actualResponse.getProjects().getFirst();
+        assertEquals("101", actualProject.getId());
+        assertEquals("Строительство индустриального парка", actualProject.getName());
+        assertEquals("Проект предусматривает строительство современного индустриального парка класса А", actualProject.getDescription());
+        assertEquals(org.example.bank.dto.esb.ProjectSummary.StatusEnum.AVAILABLE, actualProject.getStatus());
+    }
+
+    @Test
+    @DisplayName("ИШД_7.1.23 НЕГАТИВНЫЙ КЕЙС: Отсутствие или некорректный формат параметра partner при запросе проектов (400)")
+    public void testGetEsbProjectsListBadRequest() {
+        // Конфигурация заглушки WireMock для симуляции ошибки 400 Bad Request
+        wireMockServer.stubFor(get(urlPathEqualTo("/subparticipation/projects"))
+                .willReturn(aResponse()
+                        .withStatus(400)));
+
+        // Выполнение GET-запроса без query-параметра partner и верификация код-статуса 400
+        given()
+                .contentType(ContentType.JSON)
+                .when()
+                .get("/subparticipation/projects")
+                .then()
+                .statusCode(400);
+    }
+
+    @Test
+    @DisplayName("ИШД_7.1.24 Успешное получение детальных данных проекта из внутреннего контура (GET)")
+    public void testGetEsbProjectDetails() {
+        String partnerId = "partner-123";
+        String projectId = "101";
+
+        // Подготовка кратких сведений о доступном транше внутри проекта
+        org.example.bank.dto.esb.ProjectTrancheSummary trancheSummary = new org.example.bank.dto.esb.ProjectTrancheSummary();
+        trancheSummary.setId("tranche-1");
+        trancheSummary.setName("Транш A");
+        trancheSummary.setAmount(java.math.BigDecimal.valueOf(150000000));
+        trancheSummary.setInterestRate(java.math.BigDecimal.valueOf(6.75));
+        trancheSummary.setLoanTerm(36);
+        trancheSummary.setCurrentDebt(java.math.BigDecimal.valueOf(100000000));
+        trancheSummary.setStatus("AVAILABLE");
+
+        // Формирование эталонного объекта ответа со всеми деталями проекта и массивом траншей
+        org.example.bank.dto.esb.ProjectDetailsResponse expectedResponse = new org.example.bank.dto.esb.ProjectDetailsResponse();
+        expectedResponse.setId(projectId);
+        expectedResponse.setName("Строительство индустриального парка");
+        expectedResponse.setStatus("AVAILABLE");
+        expectedResponse.setDescription("Проект предусматривает строительство современного индустриального парка класса А");
+        expectedResponse.setTotalCost(java.math.BigDecimal.valueOf(1000000000));
+        expectedResponse.setCurrency("RUB");
+        expectedResponse.setFundingPeriod(60);
+        expectedResponse.setLoanAmount(java.math.BigDecimal.valueOf(750000000));
+        expectedResponse.setProjectType("Инвестиционный проект");
+        expectedResponse.setIndustry("Промышленность");
+        expectedResponse.setLocation("Московская область");
+        expectedResponse.setBeneficiary("АО «Инвестор»");
+        expectedResponse.setStartDate(java.time.LocalDate.parse("2026-01-01"));
+        expectedResponse.setEndDate(java.time.LocalDate.parse("2030-12-31"));
+        expectedResponse.setParticipants(List.of("ВЭБ.РФ", "АО Банк"));
+        expectedResponse.setInterestRate(java.math.BigDecimal.valueOf(6.75));
+        expectedResponse.setEconomyDirection("Развитие инфраструктуры");
+        expectedResponse.setBorrower("ООО «Проект»");
+        expectedResponse.setProjectPhase("Строительство");
+        expectedResponse.setPlannedCommissioningDate(java.time.LocalDate.parse("2028-12-31"));
+        expectedResponse.setActualCommissioningDate(null);
+        expectedResponse.setTranches(List.of(trancheSummary));
+
+        // Конфигурация заглушки WireMock для эндпоинта деталей проекта
+        wireMockServer.stubFor(get(urlPathEqualTo("/api/subparticipation/project-details"))
+                .withQueryParam("partner", equalTo(partnerId))
+                .withQueryParam("project", equalTo(projectId))
+                .willReturn(aResponse()
+                        .withStatus(200)
+                        .withHeader("Content-Type", "application/json")
+                        .withBody(com.github.tomakehurst.wiremock.common.Json.write(expectedResponse))));
+
+        // Выполнение HTTP GET запроса через RestAssured и десериализация в DTO-модель
+        org.example.bank.dto.esb.ProjectDetailsResponse actualResponse = given()
+                .contentType(ContentType.JSON)
+                .queryParam("partner", partnerId)
+                .queryParam("project", projectId)
+                .when()
+                .get("/api/subparticipation/project-details")
+                .then()
+                .statusCode(200)
+                .extract()
+                .as(org.example.bank.dto.esb.ProjectDetailsResponse.class);
+
+        // Верификация ключевых полей структуры проекта и вложенного транша
+        assertNotNull(actualResponse);
+        assertEquals(projectId, actualResponse.getId());
+        assertEquals("Строительство индустриального парка", actualResponse.getName());
+        assertEquals("AVAILABLE", actualResponse.getStatus());
+        assertEquals("RUB", actualResponse.getCurrency());
+        assertEquals(60, actualResponse.getFundingPeriod());
+
+        assertNotNull(actualResponse.getTranches());
+        assertEquals(1, actualResponse.getTranches().size());
+        assertEquals("tranche-1", actualResponse.getTranches().getFirst().getId());
+        assertEquals("Транш A", actualResponse.getTranches().getFirst().getName());
+        assertEquals(java.math.BigDecimal.valueOf(100000000), actualResponse.getTranches().getFirst().getCurrentDebt());
+    }
+
+    @Test
+    @DisplayName("ИШД_7.1.25 НЕГАТИВНЫЙ КЕЙС: Инвестиционный проект во внутреннем контуре не найден (404)")
+    public void testGetEsbProjectDetailsNotFound() {
+        String partnerId = "partner-123";
+        String nonExistentProjectId = "999-not-found";
+
+        // Конфигурация заглушки WireMock для симуляции ошибки 404 Not Found
+        wireMockServer.stubFor(get(urlPathEqualTo("/api/subparticipation/project-details"))
+                .withQueryParam("partner", equalTo(partnerId))
+                .withQueryParam("project", equalTo(nonExistentProjectId))
+                .willReturn(aResponse()
+                        .withStatus(404)));
+
+        // Выполнение GET-запроса с несуществующим ID проекта и верификация код-статуса 404
+        given()
+                .contentType(ContentType.JSON)
+                .queryParam("partner", partnerId)
+                .queryParam("project", nonExistentProjectId)
+                .when()
+                .get("/api/subparticipation/project-details")
+                .then()
+                .statusCode(404);
+    }
+
+    @Test
+    @DisplayName("ИШД_7.1.26 Успешное получение детальных данных транша проекта из внутреннего контура (GET)")
+    public void testGetEsbProjectTrancheDetails() {
+        String partnerId = "partner-123";
+        String trancheId = "1";
+
+        // Формирование эталонного объекта ответа со всеми параметрами транша на основе контракта ИШД
+        org.example.bank.dto.esb.TrancheDetailsResponse expectedResponse = new org.example.bank.dto.esb.TrancheDetailsResponse();
+        expectedResponse.setId(trancheId);
+        expectedResponse.setName("Транш A");
+        expectedResponse.setStatus(org.example.bank.dto.esb.TrancheDetailsResponse.StatusEnum.AVAILABLE);
+        expectedResponse.setInterestRate(java.math.BigDecimal.valueOf(6.75));
+        expectedResponse.setCreditLimit(java.math.BigDecimal.valueOf(150000000.00));
+        expectedResponse.setCurrency("RUB");
+        expectedResponse.setLoanEndDate(java.time.LocalDate.parse("2028-03-31"));
+        expectedResponse.setMinimumParticipationAmount(java.math.BigDecimal.valueOf(5000000.00));
+        expectedResponse.setAvailableParticipationAmount(java.math.BigDecimal.valueOf(45000000.00));
+        expectedResponse.setCollateral(List.of(
+                "Залог недвижимости (складские помещения, 45 000 кв. м)",
+                "Поручительство АО «ГарантИнвест»"
+        ));
+        expectedResponse.setGracePeriod(java.math.BigDecimal.valueOf(6));
+        expectedResponse.setPrincipalRepayment("Ежемесячно, равными долями, начиная с 7-го месяца");
+        expectedResponse.setInterestPayment("Ежемесячно, не позднее 25-го числа");
+        expectedResponse.setFirstPaymentDate(java.time.LocalDate.parse("2025-10-25"));
+        expectedResponse.setFinalRepaymentDate(java.time.LocalDate.parse("2028-03-31"));
+        expectedResponse.setProjectId("101");
+
+        // Конфигурация заглушки WireMock для эндпоинта деталей транша
+        wireMockServer.stubFor(get(urlPathEqualTo("/api/subparticipation/project-tranche-details"))
+                .withQueryParam("partner", equalTo(partnerId))
+                .withQueryParam("tranche", equalTo(trancheId))
+                .willReturn(aResponse()
+                        .withStatus(200)
+                        .withHeader("Content-Type", "application/json")
+                        .withBody(com.github.tomakehurst.wiremock.common.Json.write(expectedResponse))));
+
+        // Выполнение HTTP GET запроса через RestAssured и десериализация в DTO-модель шины ИШД
+        org.example.bank.dto.esb.TrancheDetailsResponse actualResponse = given()
+                .contentType(ContentType.JSON)
+                .queryParam("partner", partnerId)
+                .queryParam("tranche", trancheId)
+                .when()
+                .get("/api/subparticipation/project-tranche-details")
+                .then()
+                .statusCode(200)
+                .extract()
+                .as(org.example.bank.dto.esb.TrancheDetailsResponse.class);
+
+        // Верификация ключевых полей структуры деталей транша и обеспечения
+        assertNotNull(actualResponse);
+        assertEquals(trancheId, actualResponse.getId());
+        assertEquals("Транш A", actualResponse.getName());
+        assertEquals(org.example.bank.dto.esb.TrancheDetailsResponse.StatusEnum.AVAILABLE, actualResponse.getStatus());
+        assertEquals(0, java.math.BigDecimal.valueOf(150000000).compareTo(actualResponse.getCreditLimit()),
+                "Лимит кредита по траншу не совпадает");
+        assertEquals("101", actualResponse.getProjectId());
+        assertNotNull(actualResponse.getCollateral());
+        assertEquals(2, actualResponse.getCollateral().size());
+        assertEquals("Поручительство АО «ГарантИнвест»", actualResponse.getCollateral().get(1));
+    }
+
 }
