@@ -978,4 +978,101 @@ public class EsbApiTest extends BaseTest { // Добавили наследов�
         assertEquals("Поручительство АО «ГарантИнвест»", actualResponse.getCollateral().get(1));
     }
 
+    @Test
+    @DisplayName("ИШД_7.1.28 Успешное направление запроса на предоставление доступа к досье проекта (POST)")
+    public void testRequestEsbProjectDossierAccess() {
+        // 1. Формирование тела POST-запроса на предоставление доступа к досье
+        org.example.bank.dto.esb.ProjectDossierAccessRequest requestBody = new org.example.bank.dto.esb.ProjectDossierAccessRequest();
+        requestBody.setPartnerId("partner-123");
+        requestBody.setProjectId("101");
+        // Установка статуса через строго типизированное перечисление StatusEnum
+        requestBody.setStatus(org.example.bank.dto.esb.ProjectDossierAccessRequest.StatusEnum.REQUESTED);
+
+        // 2. Конфигурация заглушки WireMock (возвращает статус 201 Created без тела ответа)
+        wireMockServer.stubFor(post(urlPathEqualTo("/api/subparticipation/access-project-dossier"))
+                .willReturn(aResponse()
+                        .withStatus(201)));
+
+        // 3. Отправка POST-запроса через RestAssured и верификация получения код-статуса 201
+        given()
+                .contentType(ContentType.JSON)
+                .body(requestBody)
+                .when()
+                .post("/api/subparticipation/access-project-dossier")
+                .then()
+                .statusCode(201);
+    }
+
+    @Test
+    @DisplayName("ИШД_7.1.29 НЕГАТИВНЫЙ КЕЙС: Запрос доступа к досье противоречит состоянию данных (409)")
+    public void testRequestEsbProjectDossierAccessConflict() {
+        // 1. Формирование тела POST-запроса для проекта с конфликтом статусов
+        org.example.bank.dto.esb.ProjectDossierAccessRequest requestBody = new org.example.bank.dto.esb.ProjectDossierAccessRequest();
+        requestBody.setPartnerId("partner-123");
+        requestBody.setProjectId("101-already-requested");
+        requestBody.setStatus(org.example.bank.dto.esb.ProjectDossierAccessRequest.StatusEnum.REQUESTED);
+
+        // 2. Конфигурация заглушки WireMock для симуляции бизнес-конфликта 409 Conflict
+        wireMockServer.stubFor(post(urlPathEqualTo("/api/subparticipation/access-project-dossier"))
+                .willReturn(aResponse()
+                        .withStatus(409)));
+
+        // 3. Отправка POST-запроса через RestAssured и верификация получения статус-кода 409
+        given()
+                .contentType(ContentType.JSON)
+                .body(requestBody)
+                .when()
+                .post("/api/subparticipation/access-project-dossier")
+                .then()
+                .statusCode(409);
+    }
+
+    @Test
+    @DisplayName("ИШД_7.1.30 Успешное направление запроса дополнительной информации по проекту (POST)")
+    public void testRequestEsbDossierMoreInfo() {
+        // 1. Формирование тела POST-запроса на предоставление дополнительной информации
+        org.example.bank.dto.esb.DossierMoreInfoRequest requestBody = new org.example.bank.dto.esb.DossierMoreInfoRequest();
+        requestBody.setPartnerId("partner-123");
+        requestBody.setProjectId("101");
+        requestBody.setComment("Просим предоставить актуальный график погашения и документы по обеспечению.");
+
+        // 2. Конфигурация заглушки WireMock (возвращает статус 201 Created без тела ответа)
+        wireMockServer.stubFor(post(urlPathEqualTo("/api/subparticipation/dossier/request-more-info"))
+                .willReturn(aResponse()
+                        .withStatus(201)));
+
+        // 3. Отправка POST-запроса через RestAssured и верификация получения код-статуса 201
+        given()
+                .contentType(ContentType.JSON)
+                .body(requestBody)
+                .when()
+                .post("/api/subparticipation/dossier/request-more-info")
+                .then()
+                .statusCode(201);
+    }
+
+    @Test
+    @DisplayName("ИШД_7.1.31 НЕГАТИВНЫЙ КЕЙС: Передача пустого комментария при запросе дополнительной информации (400)")
+    public void testRequestEsbDossierMoreInfoBadRequest() {
+        // 1. Формирование тела POST-запроса с некорректным значением (только пробелы)
+        org.example.bank.dto.esb.DossierMoreInfoRequest requestBody = new org.example.bank.dto.esb.DossierMoreInfoRequest();
+        requestBody.setPartnerId("partner-123");
+        requestBody.setProjectId("101");
+        requestBody.setComment("   "); // Нарушение паттерна контракта
+
+        // 2. Конфигурация заглушки WireMock для симуляции ошибки 400 Bad Request
+        wireMockServer.stubFor(post(urlPathEqualTo("/api/subparticipation/dossier/request-more-info"))
+                .willReturn(aResponse()
+                        .withStatus(400)));
+
+        // 3. Отправка POST-запроса через RestAssured и верификация получения статус-кода 400
+        given()
+                .contentType(ContentType.JSON)
+                .body(requestBody)
+                .when()
+                .post("/api/subparticipation/dossier/request-more-info")
+                .then()
+                .statusCode(400);
+    }
+
 }
