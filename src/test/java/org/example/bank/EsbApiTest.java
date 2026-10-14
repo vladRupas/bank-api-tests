@@ -4,7 +4,9 @@ import io.restassured.http.ContentType;
 import org.example.bank.dto.esb.*;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+
 import java.util.List;
+
 import static com.github.tomakehurst.wiremock.client.WireMock.*;
 import static io.restassured.RestAssured.given;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -434,6 +436,320 @@ public class EsbApiTest extends BaseTest { // Добавили наследов�
         assertEquals(1, actualResponse.getPrerequisites().size());
         assertEquals(org.example.bank.dto.esb.Prerequisite.CodeEnum.KYC, actualResponse.getPrerequisites().getFirst().getCode());
         assertEquals(org.example.bank.dto.esb.Prerequisite.StatusEnum.REQUEST_SENT, actualResponse.getPrerequisites().getFirst().getStatus());
+    }
+
+    @Test
+    @DisplayName("ИШД_7.1.13 Успешное получение списка чек-листов организации из внутреннего контура (GET)")
+    public void testGetEsbChecklistsList() {
+        // Подготовка кратких сведений о чек-листе (черновике) на основе контракта ИШД
+        org.example.bank.dto.esb.ChecklistSummary checklistSummary = new org.example.bank.dto.esb.ChecklistSummary();
+        checklistSummary.setId("checklist-123");
+        checklistSummary.setNumber(null);
+        checklistSummary.setDate(null);
+        checklistSummary.setPriorityIndustries(List.of("Промышленность"));
+        checklistSummary.setMinimumParticipationAmount(java.math.BigDecimal.valueOf(5000000));
+        // Установка статуса черновика через сгенерированное плагином перечисление StatusEnum
+        checklistSummary.setStatus(org.example.bank.dto.esb.ChecklistSummary.StatusEnum.DRAFT);
+
+        // Формирование итогового объекта ответа реестра чек-листов
+        org.example.bank.dto.esb.ChecklistsResponse expectedResponse = new org.example.bank.dto.esb.ChecklistsResponse();
+        expectedResponse.setChecklists(List.of(checklistSummary));
+
+        // Конфигурация заглушки WireMock для эндпоинта получения реестра чек-листов
+        wireMockServer.stubFor(get(urlPathEqualTo("/subparticipation/checklists"))
+                .withQueryParam("partner", equalTo("partner-123"))
+                .willReturn(aResponse()
+                        .withStatus(200)
+                        .withHeader("Content-Type", "application/json")
+                        .withBody(com.github.tomakehurst.wiremock.common.Json.write(expectedResponse))));
+
+        // Выполнение HTTP GET запроса через RestAssured и десериализация в DTO-модель шины
+        org.example.bank.dto.esb.ChecklistsResponse actualResponse = given()
+                .contentType(ContentType.JSON)
+                .queryParam("partner", "partner-123")
+                .when()
+                .get("/subparticipation/checklists")
+                .then()
+                .statusCode(200)
+                .extract()
+                .as(org.example.bank.dto.esb.ChecklistsResponse.class);
+
+        // Верификация полей ответа на соответствие переданным в виртуальный сервер данным
+        assertNotNull(actualResponse);
+        assertNotNull(actualResponse.getChecklists());
+        assertEquals(1, actualResponse.getChecklists().size());
+
+        org.example.bank.dto.esb.ChecklistSummary actualChecklist = actualResponse.getChecklists().getFirst();
+        assertEquals("checklist-123", actualChecklist.getId());
+        org.junit.jupiter.api.Assertions.assertNull(actualChecklist.getNumber());
+        org.junit.jupiter.api.Assertions.assertNull(actualChecklist.getDate());
+        assertEquals(1, actualChecklist.getPriorityIndustries().size());
+        assertEquals("Промышленность", actualChecklist.getPriorityIndustries().getFirst());
+        assertEquals(java.math.BigDecimal.valueOf(5000000), actualChecklist.getMinimumParticipationAmount());
+        assertEquals(org.example.bank.dto.esb.ChecklistSummary.StatusEnum.DRAFT, actualChecklist.getStatus());
+    }
+
+    @Test
+    @DisplayName("ИШД_7.1.14 НЕГАТИВНЫЙ КЕЙС: Отсутствие прав на просмотр реестра чек-листов организации (403)")
+    public void testGetEsbChecklistsForbidden() {
+        // Конфигурация заглушки WireMock для симуляции ошибки доступа 403 Forbidden
+        wireMockServer.stubFor(get(urlPathEqualTo("/subparticipation/checklists"))
+                .withQueryParam("partner", equalTo("partner-restricted-403"))
+                .willReturn(aResponse()
+                        .withStatus(403)));
+
+        // Отправка GET-запроса для организации с ограниченным доступом и верификация код-статуса 403
+        given()
+                .contentType(ContentType.JSON)
+                .queryParam("partner", "partner-restricted-403")
+                .when()
+                .get("/subparticipation/checklists")
+                .then()
+                .statusCode(403);
+    }
+
+    @Test
+    @DisplayName("ИШД_7.1.15 Успешное создание нового чек-листа организации во внутреннем контуре (POST)")
+    public void testCreateEsbChecklist() {
+        // 1. Формирование тела POST-запроса с инвестиционными параметрами банка
+        org.example.bank.dto.esb.ChecklistCreateRequest requestBody = new org.example.bank.dto.esb.ChecklistCreateRequest();
+        // Установка целевого статуса через сгенерированное плагином перечисление
+        requestBody.setStatus(org.example.bank.dto.esb.ChecklistCreateRequest.StatusEnum.DRAFT);
+        requestBody.setBankName("АО «Уральский-Банк»");
+        requestBody.setPriorityIndustries(List.of("Промышленность", "Инфраструктура"));
+        requestBody.setMinimumParticipationAmount(java.math.BigDecimal.valueOf(5000000));
+        requestBody.setMaxBorrowerLimit("До 15% капитала банка");
+        requestBody.setMaxSubparticipationRate("КС + 5 п.п.");
+        requestBody.setLongTermParticipation(true);
+        requestBody.setTrancheBParticipation(true);
+        requestBody.setInvestmentStageParticipation(true);
+        requestBody.setProjectRiskReadiness(true);
+        requestBody.setAcceptableSecurity("Залог основных активов проекта, поручительство спонсора проекта");
+
+        // 2. Подготовка эталонного объекта ответа с идентификатором нового чек-листа
+        org.example.bank.dto.esb.CreateChecklistResponse expectedResponse = new org.example.bank.dto.esb.CreateChecklistResponse();
+        expectedResponse.setChecklistId("checklist-generated-abc-777");
+
+        // 3. Конфигурация заглушки WireMock для эндпоинта создания чек-листа
+        wireMockServer.stubFor(post(urlPathEqualTo("/subparticipation/checklists"))
+                .withQueryParam("partner", equalTo("partner-123"))
+                .willReturn(aResponse()
+                        .withStatus(200)
+                        .withHeader("Content-Type", "application/json")
+                        .withBody(com.github.tomakehurst.wiremock.common.Json.write(expectedResponse))));
+
+        // 4. Выполнение HTTP POST запроса и передача JSON-тела через RestAssured
+        org.example.bank.dto.esb.CreateChecklistResponse actualResponse = given()
+                .contentType(ContentType.JSON)
+                .queryParam("partner", "partner-123")
+                .body(requestBody)
+                .when()
+                .post("/subparticipation/checklists")
+                .then()
+                .statusCode(200)
+                .extract()
+                .as(org.example.bank.dto.esb.CreateChecklistResponse.class);
+
+        // 5. Проверка возвращаемого значения checklistId на соответствие контракту
+        assertNotNull(actualResponse);
+        assertEquals("checklist-generated-abc-777", actualResponse.getChecklistId());
+    }
+
+    @Test
+    @DisplayName("ИШД_7.1.16 НЕГАТИВНЫЙ КЕЙС: Создание чек-листа при наличии активного чек-листа в работе (409)")
+    public void testCreateEsbChecklistConflict() {
+        // 1. Формирование тела POST-запроса с инвестиционными параметрами банка
+        org.example.bank.dto.esb.ChecklistCreateRequest requestBody = new org.example.bank.dto.esb.ChecklistCreateRequest();
+        requestBody.setStatus(org.example.bank.dto.esb.ChecklistCreateRequest.StatusEnum.DRAFT);
+        requestBody.setBankName("АО «Уральский-Банк»");
+        requestBody.setPriorityIndustries(List.of("Промышленность"));
+        requestBody.setMinimumParticipationAmount(java.math.BigDecimal.valueOf(5000000));
+        requestBody.setMaxBorrowerLimit("До 15% капитала банка");
+        requestBody.setMaxSubparticipationRate("КС + 5 п.п.");
+        requestBody.setLongTermParticipation(true);
+        requestBody.setTrancheBParticipation(true);
+        requestBody.setInvestmentStageParticipation(true);
+        requestBody.setProjectRiskReadiness(true);
+        requestBody.setAcceptableSecurity("Залог основных активов проекта");
+
+        // 2. Конфигурация заглушки WireMock для симуляции бизнес-конфликта 409 Conflict
+        wireMockServer.stubFor(post(urlPathEqualTo("/subparticipation/checklists"))
+                .withQueryParam("partner", equalTo("partner-with-active-checklist"))
+                .willReturn(aResponse()
+                        .withStatus(409)));
+
+        // 3. Отправка POST-запроса через RestAssured и верификация получения статус-кода 409
+        given()
+                .contentType(ContentType.JSON)
+                .queryParam("partner", "partner-with-active-checklist")
+                .body(requestBody)
+                .when()
+                .post("/subparticipation/checklists")
+                .then()
+                .statusCode(409);
+    }
+
+    @Test
+    @DisplayName("ИШД_7.1.17 Успешное получение детальных данных чек-листа из внутреннего контура (GET)")
+    public void testGetEsbChecklistDetails() {
+        String targetChecklistId = "checklist-123";
+
+        // Подготовка эталонного объекта ответа со всеми анкетными данными банка
+        org.example.bank.dto.esb.ChecklistDetailsResponse expectedResponse = new org.example.bank.dto.esb.ChecklistDetailsResponse();
+        expectedResponse.setId(targetChecklistId);
+        expectedResponse.setNumber(null);
+        expectedResponse.setDate(null);
+        expectedResponse.setStatus(org.example.bank.dto.esb.ChecklistDetailsResponse.StatusEnum.DRAFT);
+        expectedResponse.setBankName("АО «Уральский-Банк»");
+        expectedResponse.setPriorityIndustries(List.of("Промышленность"));
+        expectedResponse.setMinimumParticipationAmount(java.math.BigDecimal.valueOf(5000000));
+        expectedResponse.setMaxBorrowerLimit("До 15% капитала банка");
+        expectedResponse.setMaxSubparticipationRate("КС + 5 п.п.");
+        expectedResponse.setLongTermParticipation(true);
+        expectedResponse.setTrancheBParticipation(true);
+        expectedResponse.setInvestmentStageParticipation(true);
+        expectedResponse.setProjectRiskReadiness(true);
+        expectedResponse.setAcceptableSecurity("Залог основных активов проекта");
+
+        // Конфигурация заглушки WireMock с подстановкой path и query параметров
+        wireMockServer.stubFor(get(urlEqualTo("/subparticipation/checklists/" + targetChecklistId + "?partner=partner-123"))
+                .willReturn(aResponse()
+                        .withStatus(200)
+                        .withHeader("Content-Type", "application/json")
+                        .withBody(com.github.tomakehurst.wiremock.common.Json.write(expectedResponse))));
+
+        // Выполнение HTTP GET запроса через RestAssured и десериализация в DTO-модель
+        org.example.bank.dto.esb.ChecklistDetailsResponse actualResponse = given()
+                .contentType(ContentType.JSON)
+                .pathParam("checklistId", targetChecklistId)
+                .queryParam("partner", "partner-123")
+                .when()
+                .get("/subparticipation/checklists/{checklistId}")
+                .then()
+                .statusCode(200)
+                .extract()
+                .as(org.example.bank.dto.esb.ChecklistDetailsResponse.class);
+
+        // Верификация детальной структуры полей полученного чек-листа
+        assertNotNull(actualResponse);
+        assertEquals(targetChecklistId, actualResponse.getId());
+        org.junit.jupiter.api.Assertions.assertNull(actualResponse.getNumber());
+        org.junit.jupiter.api.Assertions.assertNull(actualResponse.getDate());
+        assertEquals(org.example.bank.dto.esb.ChecklistDetailsResponse.StatusEnum.DRAFT, actualResponse.getStatus());
+        assertEquals("АО «Уральский-Банк»", actualResponse.getBankName());
+        assertEquals(java.math.BigDecimal.valueOf(5000000), actualResponse.getMinimumParticipationAmount());
+        assertEquals(true, actualResponse.getLongTermParticipation());
+    }
+
+    @Test
+    @DisplayName("ИШД_7.1.18 НЕГАТИВНЫЙ КЕЙС: Чек-лист во внутреннем контуре не найден (404)")
+    public void testGetEsbChecklistDetailsNotFound() {
+        String nonExistentChecklistId = "checklist-not-found-999";
+
+        // Конфигурация заглушки WireMock для симуляции ошибки 404 Not Found
+        wireMockServer.stubFor(get(urlEqualTo("/subparticipation/checklists/" + nonExistentChecklistId + "?partner=partner-123"))
+                .willReturn(aResponse()
+                        .withStatus(404)));
+
+        // Выполнение запроса с несуществующим ID чек-листа и верификация получения статус-кода 404
+        given()
+                .contentType(ContentType.JSON)
+                .pathParam("checklistId", nonExistentChecklistId)
+                .queryParam("partner", "partner-123")
+                .when()
+                .get("/subparticipation/checklists/{checklistId}")
+                .then()
+                .statusCode(404);
+    }
+
+    @Test
+    @DisplayName("ИШД_7.1.19 Успешное обновление данных существующего чек-листа (PUT)")
+    public void testUpdateEsbChecklist() {
+        String targetChecklistId = "checklist-123";
+
+        // Формирование тела PUT-запроса с изменёнными параметрами чек-листа
+        org.example.bank.dto.esb.ChecklistUpdateRequest requestBody = new org.example.bank.dto.esb.ChecklistUpdateRequest();
+        requestBody.setStatus(org.example.bank.dto.esb.ChecklistUpdateRequest.StatusEnum.DRAFT);
+        requestBody.setBankName("АО «Уральский-Банк» (Обновлено)");
+        requestBody.setPriorityIndustries(List.of("Промышленность"));
+        requestBody.setMinimumParticipationAmount(java.math.BigDecimal.valueOf(6000000)); // Изменили сумму
+        requestBody.setMaxBorrowerLimit("До 15% капитала банка");
+        requestBody.setMaxSubparticipationRate("КС + 4 п.п."); // Изменили ставку
+        requestBody.setLongTermParticipation(true);
+        requestBody.setTrancheBParticipation(true);
+        requestBody.setInvestmentStageParticipation(true);
+        requestBody.setProjectRiskReadiness(true);
+        requestBody.setAcceptableSecurity("Залог основных активов проекта");
+
+        // Конфигурация заглушки WireMock для PUT-запроса (возвращает статус 200 без тела)
+        wireMockServer.stubFor(put(urlEqualTo("/subparticipation/checklists/" + targetChecklistId))
+                .willReturn(aResponse()
+                        .withStatus(200)));
+
+        // Выполнение HTTP PUT запроса через RestAssured и верификация код-статуса 200
+        given()
+                .contentType(ContentType.JSON)
+                .pathParam("checklistId", targetChecklistId)
+                .body(requestBody)
+                .when()
+                .put("/subparticipation/checklists/{checklistId}")
+                .then()
+                .statusCode(200);
+    }
+
+    @Test
+    @DisplayName("ИШД_7.1.20 НЕГАТИВНЫЙ КЕЙС: Попытка изменения чек-листа в недопустимом статусе (409)")
+    public void testUpdateEsbChecklistConflict() {
+        String targetChecklistId = "checklist-locked-888";
+
+        // Формирование тела PUT-запроса с параметрами чек-листа
+        org.example.bank.dto.esb.ChecklistUpdateRequest requestBody = new org.example.bank.dto.esb.ChecklistUpdateRequest();
+        requestBody.setStatus(org.example.bank.dto.esb.ChecklistUpdateRequest.StatusEnum.DRAFT);
+        requestBody.setBankName("АО «Уральский-Банк»");
+        requestBody.setPriorityIndustries(List.of("Промышленность"));
+        requestBody.setMinimumParticipationAmount(java.math.BigDecimal.valueOf(5000000));
+        requestBody.setMaxBorrowerLimit("До 15% капитала банка");
+        requestBody.setMaxSubparticipationRate("КС + 5 п.п.");
+        requestBody.setLongTermParticipation(true);
+        requestBody.setTrancheBParticipation(true);
+        requestBody.setInvestmentStageParticipation(true);
+        requestBody.setProjectRiskReadiness(true);
+        requestBody.setAcceptableSecurity("Залог основных активов проекта");
+
+        // Конфигурация заглушки WireMock для симуляции бизнес-конфликта 409 Conflict
+        wireMockServer.stubFor(put(urlEqualTo("/subparticipation/checklists/" + targetChecklistId))
+                .willReturn(aResponse()
+                        .withStatus(409)));
+
+        // Отправка PUT-запроса через RestAssured для заблокированного чек-листа и верификация код-статуса 409
+        given()
+                .contentType(ContentType.JSON)
+                .pathParam("checklistId", targetChecklistId)
+                .body(requestBody)
+                .when()
+                .put("/subparticipation/checklists/{checklistId}")
+                .then()
+                .statusCode(409);
+    }
+
+    @Test
+    @DisplayName("ИШД_7.1.21 Успешная передача запроса на отзыв чек-листа во внутренний контур (DELETE)")
+    public void testWithdrawEsbChecklist() {
+        String targetChecklistId = "checklist-123";
+
+        // Конфигурация заглушки WireMock для DELETE-запроса отзыва (возвращает статус 200 без тела)
+        wireMockServer.stubFor(delete(urlEqualTo("/subparticipation/checklists/" + targetChecklistId))
+                .willReturn(aResponse()
+                        .withStatus(200)));
+
+        // Выполнение HTTP DELETE запроса через RestAssured и верификация код-статуса 200
+        given()
+                .contentType(ContentType.JSON)
+                .pathParam("checklistId", targetChecklistId)
+                .when()
+                .delete("/subparticipation/checklists/{checklistId}")
+                .then()
+                .statusCode(200);
     }
 
 }
