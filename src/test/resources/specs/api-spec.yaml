@@ -1377,7 +1377,7 @@ paths:
           description: Идентификатор сделки субучастия, для которой запрашивается история.
           schema:
             type: string
-          example: dealId-123
+          example: participation-123
       responses:
         '200':
           description: История сделки успешно получена.
@@ -1426,7 +1426,7 @@ paths:
           description: Идентификатор сделки субучастия, для которой запрашивается карточка заявления.
           schema:
             type: string
-          example: dealId-123
+          example: participation-123
       responses:
         '200':
           description: Карточка заявления успешно получена.
@@ -1487,7 +1487,7 @@ paths:
           description: Идентификатор сделки субучастия, заявление по которой требуется отозвать.
           schema:
             type: string
-          example: dealId-123
+          example: deal-123
       responses:
         '200':
           description: Заявление успешно отозвано; тело ответа отсутствует.
@@ -1524,7 +1524,7 @@ paths:
           description: Идентификатор сделки субучастия.
           schema:
             type: string
-          example: dealId-123
+          example: deal-123
       responses:
         '200':
           description: Карточка индикативных условий успешно получена.
@@ -1795,6 +1795,456 @@ paths:
           description: Запрашиваемая организация не найдена.
         '409':
           description: Запрос соответствует контракту, но противоречит текущему состоянию данных.
+        '500':
+          description: При обработке запроса произошла непредвиденная внутренняя ошибка.
+        '503':
+          description: Операция временно не может быть выполнена.
+
+  /api/subparticipations/deals/{dealId}/votings:
+    get:
+      tags:
+        - Subparticipation
+      operationId: getDealVotings
+      summary: Получение реестра голосований по выбранной сделке
+      description: >-
+        Возвращает полный список голосований выбранной сделки через ИШД после проверки
+        полномочий текущего Пользователя в отношении организации и сделки. Разделение на
+        активные и завершённые голосования, поиск, фильтрация и сортировка выполняются на FE;
+        соответствующие параметры в запрос не передаются. Для каждой записи BE возвращает
+        признак нового голосования. Метод предварительный, описан в разделе 7.11.2.1.
+      parameters:
+        - name: dealId
+          in: path
+          required: true
+          description: Уникальный идентификатор выбранной сделки субучастия.
+          schema:
+            type: string
+        - name: partner
+          in: query
+          required: true
+          description: Идентификатор организации, от имени которой Пользователь работает в текущем сеансе.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Полный массив голосований выбранной сделки; при отсутствии голосований возвращается пустой массив.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VotingsResponse'
+              example:
+                - votingId: string
+                  topic: string
+                  status: string
+                  date: string
+                  responseDeadline: string
+                  isNew: true
+                - votingId: string
+                  topic: string
+                  status: string
+                  voteSentDate: string
+                  completionDate: string
+                  isNew: false
+        '400':
+          description: Запрос не соответствует установленному контракту.
+        '401':
+          description: Не удалось подтвердить авторизацию Пользователя.
+        '403':
+          description: Пользователь не имеет права просматривать голосования выбранной сделки.
+        '404':
+          description: Организация или сделка с указанным идентификатором не найдена.
+        '500':
+          description: При обработке запроса произошла непредвиденная внутренняя ошибка.
+        '503':
+          description: Операция временно не может быть выполнена.
+
+  /api/subparticipations/deals/{dealId}/votings/{votingId}:
+    get:
+      tags:
+        - Subparticipation
+      operationId: getDealVoting
+      summary: Получение данных выбранного голосования
+      description: >-
+        Возвращает через ИШД данные карточки выбранного голосования после проверки полномочий
+        текущего Пользователя в отношении организации и сделки. Состав полей зависит от статуса
+        голосования; неприменимые поля не передаются. Материалы, документы блока «Ваш голос»
+        и итогового решения получаются существующим механизмом работы с файлами.
+        FE определяет отображаемые блоки и доступность действий по текущему статусу.
+        Первое открытие и снятие признака нового голосования фиксируются отдельным взаимодействием.
+        Метод предварительный, описан в разделе 7.11.2.3.
+      parameters:
+        - name: dealId
+          in: path
+          required: true
+          description: Уникальный идентификатор выбранной сделки субучастия.
+          schema:
+            type: string
+        - name: partner
+          in: query
+          required: true
+          description: Идентификатор организации, от имени которой Пользователь работает в текущем сеансе.
+          schema:
+            type: string
+        - name: votingId
+          in: path
+          required: true
+          description: Уникальный идентификатор выбранного голосования.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Данные карточки выбранного голосования в соответствии с его текущим статусом.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VotingDetailsResponse'
+              examples:
+                awaitingVote:
+                  summary: Ожидает голосования
+                  value:
+                    votingId: string
+                    topic: string
+                    status: AWAITING_VOTE
+                    responseDeadline: string
+                    description: string
+                    question: string
+                ballotSubmitted:
+                  summary: Бюллетень направлен
+                  value:
+                    votingId: string
+                    topic: string
+                    status: BALLOT_SUBMITTED
+                    responseDeadline: string
+                    description: string
+                    voteResult: string
+                votingExpired:
+                  summary: Голосование завершено
+                  value:
+                    votingId: string
+                    topic: string
+                    status: VOTING_EXPIRED
+                    completionDate: string
+                    voteResult: string
+                    description: string
+                    isAutoVote: true
+                decisionReceived:
+                  summary: Решение по вопросу принято
+                  value:
+                    votingId: string
+                    topic: string
+                    status: DECISION_RECEIVED
+                    completionDate: string
+                    description: string
+                    voteResult: string
+        '400':
+          description: Запрос не соответствует установленному контракту.
+        '401':
+          description: Не удалось подтвердить авторизацию Пользователя.
+        '403':
+          description: Пользователь не имеет права просматривать выбранное голосование.
+        '404':
+          description: Организация, сделка или голосование с указанным идентификатором не найдены.
+        '500':
+          description: При обработке запроса произошла непредвиденная внутренняя ошибка.
+        '503':
+          description: Операция временно не может быть выполнена.
+
+  /api/subparticipations/deals/{dealId}/votings/{votingId}/send:
+    post:
+      tags:
+        - Subparticipation
+      operationId: sendDealVoting
+      summary: Направление подписанного бюллетеня и МЧД в ВЭБ.РФ
+      description: >-
+        Направляет подписанный PDF-файл бюллетеня и выбранную МЧД через ИШД после проверки
+        полномочий Пользователя, допустимого состояния голосования, неистёкшего срока ответа,
+        успешного подписания и допустимого статуса файла бюллетеня, наличия выбранной МЧД.
+        Связанные документы определяются по данным текущего голосования. При успехе голосование
+        переходит в BALLOT_SUBMITTED; изменение, отзыв и повторное направление запрещены.
+        FE повторно получает реестр и возвращает Пользователя к нему. BE формирует уведомление
+        об успешном направлении и отдельно инициирует отправку электронной копии документов
+        Пользователю; ошибка электронной отправки не меняет результат основного направления.
+      parameters:
+        - name: dealId
+          in: path
+          required: true
+          description: Уникальный идентификатор выбранной сделки субучастия.
+          schema:
+            type: string
+        - name: partner
+          in: query
+          required: true
+          description: Идентификатор организации, от имени которой Пользователь работает в текущем сеансе.
+          schema:
+            type: string
+        - name: votingId
+          in: path
+          required: true
+          description: Уникальный идентификатор выбранного голосования.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        description: Целевой статус голосования при направлении подписанного бюллетеня и МЧД.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VotingSendRequest'
+            example:
+              status: BALLOT_SUBMITTED
+      responses:
+        '200':
+          description: Результат голосования успешно направлен в ВЭБ.РФ; тело ответа отсутствует.
+        '400':
+          description: Запрос не соответствует установленному контракту.
+        '401':
+          description: Не удалось подтвердить авторизацию Пользователя.
+        '403':
+          description: Пользователь не имеет права направлять результат выбранного голосования.
+        '404':
+          description: Организация, сделка или голосование с указанным идентификатором не найдены.
+        '409':
+          description: Текущее состояние голосования не допускает направление или повторное направление результата.
+        '500':
+          description: При обработке запроса произошла непредвиденная внутренняя ошибка.
+        '503':
+          description: Операция временно не может быть выполнена.
+
+  /api/subparticipations/deals/{dealId}/documentation:
+    get:
+      tags:
+        - Subparticipation
+      operationId: getDealDocumentation
+      summary: Получение реестра документации по выбранной сделке
+      description: >-
+        Вызывается при открытии документации выбранной сделки или повторном получении реестра. BE определяет Пользователя из авторизационного контекста, проверяет полномочия для организации и сделки и получает реестр через ИШД.
+        Возвращает полный список документации выбранной сделки; при отсутствии записей возвращает
+        пустой массив. Поиск, фильтрация по дате и сортировка в обратной хронологической
+        последовательности выполняются на FE и в параметры запроса не передаются.
+      parameters:
+        - name: dealId
+          in: path
+          required: true
+          description: Уникальный идентификатор выбранной сделки субучастия.
+          schema:
+            type: string
+        - name: partner
+          in: query
+          required: true
+          description: Идентификатор организации, от имени которой Пользователь работает в текущем сеансе.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Реестр документации выбранной сделки успешно получен.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DealDocumentationResponse'
+              example:
+                [
+                  {
+                    "documentId": "document-001",
+                    "number": "IND-123",
+                    "date": "25.09.2026",
+                    "documentType": "INDICATIVE_TERMS_APPLICATION",
+                    "documentTypeName": "Заявление на предоставление индикативных условий"
+                  },
+                  {
+                    "documentId": "document-002",
+                    "number": "123",
+                    "date": "26.09.2026",
+                    "documentType": "DEAL_PARTICIPATION_CONFIRMATION",
+                    "documentTypeName": "Документ, подтверждающий участие в сделке"
+                  },
+                  {
+                    "documentId": "document-003",
+                    "number": "456",
+                    "date": "27.09.2026",
+                    "documentType": "DEAL_TERMINATION",
+                    "documentTypeName": "Расторжение сделки"
+                  },
+                  {
+                    "documentId": "document-004",
+                    "number": "789",
+                    "date": "28.09.2026",
+                    "documentType": "<DOCUMENT_TYPE_CODE>",
+                    "documentTypeName": "<Отображаемое наименование документа>"
+                  }
+                ]
+        '400':
+          description: Запрос не соответствует установленному контракту.
+        '401':
+          description: Не удалось подтвердить авторизацию Пользователя.
+        '403':
+          description: Пользователь не имеет права просматривать документацию выбранной сделки.
+        '404':
+          description: Организация или сделка с указанным идентификатором не найдена.
+        '500':
+          description: При обработке запроса произошла непредвиденная внутренняя ошибка.
+        '503':
+          description: Операция временно не может быть выполнена.
+
+  /api/subparticipations/deals/{dealId}/documentation/{documentId}:
+    get:
+      tags:
+        - Subparticipation
+      operationId: getDealDocumentationDetails
+      summary: Получение данных выбранной записи документации
+      description: >-
+        Вызывается при выборе записи в реестре. BE определяет Пользователя из авторизационного контекста, проверяет право действовать от имени организации и просматривать сделку и получает данные выбранной записи через ИШД.
+        Возвращает реквизиты выбранной записи, файлы и сведения о подписантах при их наличии.
+        Состав details зависит от documentType; для карточки, содержащей только файлы,
+        details не передаётся. Скачивание файлов и формирование архива используют существующие
+        механизмы.
+      parameters:
+        - name: dealId
+          in: path
+          required: true
+          description: Уникальный идентификатор выбранной сделки субучастия.
+          schema:
+            type: string
+        - name: documentId
+          in: path
+          required: true
+          description: Уникальный идентификатор выбранной записи документации.
+          schema:
+            type: string
+        - name: partner
+          in: query
+          required: true
+          description: Идентификатор организации, от имени которой Пользователь работает в текущем сеансе.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Данные выбранной записи документации успешно получены.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DealDocumentationDetailsResponse'
+              examples:
+                indicativeTermsApplication:
+                  summary: Заявление на предоставление индикативных условий
+                  value:
+                    {
+                      "documentId": "string",
+                      "number": "string",
+                      "documentType": "INDICATIVE_TERMS_APPLICATION",
+                      "documentTypeName": "Заявление на предоставление индикативных условий",
+                      "details": {
+                        "requestNumber": "IND-123",
+                        "status": "INDICATIVE_REQUEST_SUBMITTED",
+                        "projectName": "Строительство индустриального парка",
+                        "tranches": [
+                          {
+                            "trancheId": "tranche-1",
+                            "trancheName": "Транш A",
+                            "currentDebt": 3000000000,
+                            "indicativeRate": "16,5% годовых",
+                            "financingTerm": 36,
+                            "minimumParticipationAmount": 250000,
+                            "availableParticipationAmount": 30000000,
+                            "participationAmount": 10000000
+                          },
+                          {
+                            "trancheId": "tranche-2",
+                            "trancheName": "Транш Б",
+                            "currentDebt": 2000000000,
+                            "indicativeRate": "15,8% годовых",
+                            "financingTerm": 24,
+                            "minimumParticipationAmount": 250000,
+                            "availableParticipationAmount": 25000000,
+                            "participationAmount": 15000000
+                          }
+                        ]
+                      },
+                      "files": [
+                        {
+                          "fileId": "file-123",
+                          "fileName": "string",
+                          "signers": [
+                            {
+                              "name": "string"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                participationConfirmation:
+                  summary: Документ, подтверждающий участие в сделке
+                  value:
+                     {
+                      "documentId": "string",
+                      "number": "string",
+                      "documentType": "DEAL_PARTICIPATION_CONFIRMATION",
+                      "documentTypeName": "Документ, подтверждающий участие в сделке",
+                      "details": {
+                        "dealDate": "25.09.2026"
+                      },
+                      "files": [
+                        {
+                          "fileId": "string",
+                          "fileName": "string",
+                          "signers": [
+                            {
+                              "name": "string"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                dealTermination:
+                  summary: Расторжение сделки
+                  value:
+                     {
+                      "documentId": "string",
+                      "number": "string",
+                      "documentType": "DEAL_TERMINATION",
+                      "documentTypeName": "Расторжение сделки",
+                      "details": {
+                        "terminationDate": "25.09.2026"
+                      },
+                      "files": [
+                        {
+                          "fileId": "string",
+                          "fileName": "string",
+                          "signers": [
+                            {
+                              "name": "string"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                filesOnly:
+                  summary: Документ, карточка которого содержит только файлы
+                  value:
+                    {
+                      "documentId": "string",
+                      "number": "string",
+                      "documentType": "<DOCUMENT_TYPE_CODE>",
+                      "documentTypeName": "<Отображаемое наименование документа>",
+                      "files": [
+                        {
+                          "fileId": "string",
+                          "fileName": "string",
+                          "signers": [
+                            {
+                              "name": "string"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+        '400':
+          description: Запрос не соответствует установленному контракту.
+        '401':
+          description: Не удалось подтвердить авторизацию Пользователя.
+        '403':
+          description: Пользователь не имеет права просматривать запись документации выбранной сделки.
+        '404':
+          description: Организация, сделка или запись документации с указанным идентификатором не найдена.
         '500':
           description: При обработке запроса произошла непредвиденная внутренняя ошибка.
         '503':
@@ -3434,3 +3884,316 @@ components:
           default: PROPOSAL_SUBMITTED
           description: Статус проекта; по умолчанию передаётся значение PROPOSAL_SUBMITTED.
           example: PROPOSAL_SUBMITTED
+
+    VotingSummary:
+      type: object
+      description: Запись реестра голосований выбранной сделки, возвращаемая frontend-приложению.
+      required:
+        - votingId
+        - topic
+        - status
+        - isNew
+      properties:
+        votingId:
+          type: string
+          description: Уникальный идентификатор голосования.
+        topic:
+          type: string
+          description: Тема голосования.
+        status:
+          type: string
+          description: Текущий статус голосования из справочника ЧТЗ раздела 6.4.6 «Статусы голосования».
+        date:
+          type: string
+          description: Дата, отображаемая в реестре для активного голосования.
+        responseDeadline:
+          type: string
+          description: Срок предоставления ответа по голосованию.
+        voteSentDate:
+          type: string
+          description: Дата направления голоса Пользователем.
+        completionDate:
+          type: string
+          description: Дата завершения голосования.
+        isNew:
+          type: boolean
+          description: Признак нового голосования.
+
+    VotingsResponse:
+      type: array
+      description: Полный список голосований выбранной сделки; при отсутствии записей возвращается пустой массив.
+      items:
+        $ref: '#/components/schemas/VotingSummary'
+
+    VotingDetailsResponse:
+      type: object
+      description: >-
+        Данные карточки голосования. Обязательность и отсутствие полей зависят от статуса
+        согласно таблице раздела 7.11.2.3; неприменимые поля не передаются.
+        Для DECISION_RECEIVED условие передачи isAutoVote в разделе не конкретизировано.
+      required:
+        - votingId
+        - topic
+        - status
+        - description
+      properties:
+        votingId:
+          type: string
+          description: Уникальный идентификатор голосования.
+        topic:
+          type: string
+          description: Тема голосования.
+        status:
+          type: string
+          description: Текущий статус голосования из справочника 6.4.6 «Статусы голосования».
+          enum:
+            - AWAITING_VOTE
+            - BALLOT_SUBMITTED
+            - VOTING_EXPIRED
+            - DECISION_RECEIVED
+        responseDeadline:
+          type: string
+          description: Дата и время окончания срока ответа; обязательны для AWAITING_VOTE и BALLOT_SUBMITTED, отсутствуют в остальных статусах.
+        completionDate:
+          type: string
+          description: Дата и время завершения; обязательны для VOTING_EXPIRED и DECISION_RECEIVED, отсутствуют в остальных статусах.
+        description:
+          type: string
+          description: Информационный текст голосования для отображения карточки; обязателен во всех статусах голосования.
+        question:
+          type: string
+          description: Формулировка вопроса; обязательна только для AWAITING_VOTE, в остальных статусах отсутствует.
+        voteResult:
+          type: string
+          description: Результат волеизъявления Пользователя Банка; отсутствует для AWAITING_VOTE, обязателен в остальных статусах. Технические значения подлежат уточнению.
+        isAutoVote:
+          type: boolean
+          description: Признак автоматического учёта голоса при отсутствии ответа в срок; обязателен для VOTING_EXPIRED, условный для DECISION_RECEIVED, отсутствует в остальных статусах.
+      # Исключаются ответы с неполным составом полей или полями, неприменимыми к статусу.
+      not:
+        anyOf:
+          - properties:
+              status:
+                enum: [AWAITING_VOTE]
+            anyOf:
+              - not:
+                  required: [responseDeadline, question]
+              - required: [completionDate]
+              - required: [voteResult]
+              - required: [isAutoVote]
+          - properties:
+              status:
+                enum: [BALLOT_SUBMITTED]
+            anyOf:
+              - not:
+                  required: [responseDeadline, voteResult]
+              - required: [completionDate]
+              - required: [question]
+              - required: [isAutoVote]
+          - properties:
+              status:
+                enum: [VOTING_EXPIRED]
+            anyOf:
+              - not:
+                  required: [completionDate, voteResult, isAutoVote]
+              - required: [responseDeadline]
+              - required: [question]
+          - properties:
+              status:
+                enum: [DECISION_RECEIVED]
+            anyOf:
+              - not:
+                  required: [completionDate, voteResult]
+              - required: [responseDeadline]
+              - required: [question]
+
+    VotingSendRequest:
+      type: object
+      description: Данные для направления подписанного бюллетеня и выбранной МЧД в ВЭБ.РФ.
+      required:
+        - status
+      properties:
+        status:
+          type: string
+          description: Статус, в который должно быть переведено голосование при направлении результата.
+          enum:
+            - BALLOT_SUBMITTED
+          example: BALLOT_SUBMITTED
+
+    DealDocumentationSummary:
+      type: object
+      description: Запись реестра документации выбранной сделки субучастия.
+      required:
+        - documentId
+        - number
+        - date
+        - documentType
+        - documentTypeName
+      properties:
+        documentId:
+          type: string
+          description: Уникальный идентификатор записи документации.
+        number:
+          type: string
+          description: Номер документа.
+        date:
+          type: string
+          description: Дата документа в формате ДД.ММ.ГГГГ.
+          pattern: '^(0[1-9]|[12][0-9]|3[01])\.(0[1-9]|1[0-2])\.[0-9]{4}$'
+        documentType:
+          type: string
+          description: >-
+            Код типа документа: INDICATIVE_TERMS_APPLICATION — заявление на предоставление
+            индикативных условий, DEAL_PARTICIPATION_CONFIRMATION — документ, подтверждающий
+            участие в сделке, DEAL_TERMINATION — расторжение сделки. Для карточек только
+            с файлами передаётся соответствующий другой код типа документа.
+        documentTypeName:
+          type: string
+          description: Отображаемое наименование типа документа для реестра и заголовка карточки.
+
+    DealDocumentationResponse:
+      type: array
+      description: Полный список документации выбранной сделки; при отсутствии записей возвращается пустой массив.
+      items:
+        $ref: '#/components/schemas/DealDocumentationSummary'
+
+    DealDocumentationSigner:
+      type: object
+      description: Сведения о подписанте файла выбранной записи документации.
+      required:
+        - name
+      properties:
+        name:
+          type: string
+          description: Отображаемое наименование подписанта.
+
+    DealDocumentationFile:
+      type: object
+      description: Файл, относящийся к выбранной записи документации.
+      required:
+        - fileId
+        - fileName
+      properties:
+        fileId:
+          type: string
+          description: Уникальный идентификатор файла для скачивания существующим механизмом.
+        fileName:
+          type: string
+          description: Наименование файла.
+        signers:
+          type: array
+          description: Сведения о подписантах файла; передаются при наличии.
+          items:
+            $ref: '#/components/schemas/DealDocumentationSigner'
+
+    DealDocumentationDetails:
+      type: object
+      description: >-
+        Реквизиты записи документации, состав которых зависит от documentType.
+        Для INDICATIVE_TERMS_APPLICATION используются реквизиты существующей карточки заявления
+        из раздела 7.7.3.1.1; файлы передаются отдельно в files согласно примерам раздела 7.10.4.
+        Для DEAL_PARTICIPATION_CONFIRMATION обязательна dealDate, для DEAL_TERMINATION — terminationDate.
+      properties:
+        requestNumber:
+          type: string
+          description: Номер заявления на предоставление индикативных условий.
+        status:
+          type: string
+          description: Текущий технический статус заявления на предоставление индикативных условий.
+          enum:
+            - INDICATIVE_REQUEST_SUBMITTED
+            - INDICATIVE_REQUEST_IN_REVIEW
+            - INDICATIVE_REQUEST_DECLINED
+            - INDICATIVE_REQUEST_REJECTED
+        projectName:
+          type: string
+          description: Наименование проекта, указанного в заявлении на предоставление индикативных условий.
+        tranches:
+          type: array
+          minItems: 1
+          description: Перечень траншей заявления на предоставление индикативных условий; содержит не менее одного элемента.
+          items:
+            $ref: '#/components/schemas/IndicativeRequestCardTranche'
+        withdrawalDate:
+          type: string
+          format: date-time
+          description: Дата и время отзыва заявления; передаётся только для статуса INDICATIVE_REQUEST_DECLINED.
+        dealDate:
+          type: string
+          description: Дата заключения сделки в формате ДД.ММ.ГГГГ; обязательна для DEAL_PARTICIPATION_CONFIRMATION.
+          pattern: '^(0[1-9]|[12][0-9]|3[01])\.(0[1-9]|1[0-2])\.[0-9]{4}$'
+        terminationDate:
+          type: string
+          description: Дата расторжения сделки в формате ДД.ММ.ГГГГ; обязательна для DEAL_TERMINATION.
+          pattern: '^(0[1-9]|[12][0-9]|3[01])\.(0[1-9]|1[0-2])\.[0-9]{4}$'
+
+    DealDocumentationDetailsResponse:
+      type: object
+      description: Карточка выбранной записи документации с реквизитами, файлами и сведениями о подписантах.
+      required:
+        - documentId
+        - documentType
+        - documentTypeName
+      properties:
+        documentId:
+          type: string
+          description: Уникальный идентификатор записи документации.
+        number:
+          type: string
+          description: Номер документа; передаётся при наличии номера в карточке соответствующего типа документа.
+        documentType:
+          type: string
+          description: >-
+            Код типа документа для определения состава карточки. Значения INDICATIVE_TERMS_APPLICATION,
+            DEAL_PARTICIPATION_CONFIRMATION и DEAL_TERMINATION требуют соответствующих реквизитов
+            details; для других типов карточка содержит только файлы, а details не передаётся.
+        documentTypeName:
+          type: string
+          description: Отображаемое наименование типа документа для реестра и заголовка карточки.
+        details:
+          description: Реквизиты выбранной записи документации; состав и обязательность зависят от documentType.
+          allOf:
+            - $ref: '#/components/schemas/DealDocumentationDetails'
+        files:
+          type: array
+          description: Список файлов, относящихся к выбранной записи документации; передаётся при наличии.
+          items:
+            $ref: '#/components/schemas/DealDocumentationFile'
+      # Исключаются карточки без обязательных для типа реквизитов и details у карточек только с файлами.
+      not:
+        anyOf:
+          - properties:
+              documentType:
+                enum: [INDICATIVE_TERMS_APPLICATION]
+            anyOf:
+              - not:
+                  required: [details]
+              - properties:
+                  details:
+                    not:
+                      required: [requestNumber, status, projectName, tranches]
+          - properties:
+              documentType:
+                enum: [DEAL_PARTICIPATION_CONFIRMATION]
+            anyOf:
+              - not:
+                  required: [details]
+              - properties:
+                  details:
+                    not:
+                      required: [dealDate]
+          - properties:
+              documentType:
+                enum: [DEAL_TERMINATION]
+            anyOf:
+              - not:
+                  required: [details]
+              - properties:
+                  details:
+                    not:
+                      required: [terminationDate]
+          - properties:
+              documentType:
+                not:
+                  enum: [INDICATIVE_TERMS_APPLICATION, DEAL_PARTICIPATION_CONFIRMATION, DEAL_TERMINATION]
+            required: [details]
